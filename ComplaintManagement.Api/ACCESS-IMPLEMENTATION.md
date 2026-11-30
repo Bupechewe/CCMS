@@ -1,0 +1,31 @@
+# CCMS identity and complaint access
+
+## Blueprint inspection
+
+CCMS already used ASP.NET Core Identity for account registration, confirmation, password reset and login. EF Core stored tenant memberships independently through the unique organisation and user pair. The organisation permission matrix and protected endpoints supported Owner, Administrator, Handler and compatibility roles. Ownership transfer and member role changes already used a transaction and an organisation row lock. The React dashboard already selected views by role, but users with several memberships were taken into the first organisation automatically.
+
+Registered users already submitted through the public portal without a staff membership, and guests used a complaint-scoped bearer credential. The existing personal complaint dashboard, public timeline, messages and attachments provided a base for anonymous tracking. The principal gaps were account context and management, server-side session revocation, explicit organisation selection, separation of a staff member's own complaint from staff work, and anonymous intake, configuration and retention.
+
+| Domain | Existing entry points and records | Blueprint implementation |
+| --- | --- | --- |
+| Identity | `/api/auth/register`, `/confirm-email`, `/resend-verification`, `/login`, `/forgot-password`, `/reset-password` under the auth group. Identity `Users` table. | `GET /api/me` returns own profile, account state and active memberships with permissions. `PATCH /api/me/profile`, `POST /api/me/password` and `POST /api/me/sessions/revoke` extend the same Identity account. |
+| Organisations | `/api/organizations` and tenant routes for organisation details, workspaces, work queues, reports, members, invitations and ownership transfer. `Organizations`, `OrganizationMemberships` and `OrganizationInvitations`. | The account and organisation list share one membership query. React prompts users with multiple memberships to choose a workspace and unloads tenant views during switches. Member details and filtered membership audit history use the existing tenant administration routes. Invitation mutations share the organisation lock. |
+| Complaint access | `/api/me/complaints` and its reference detail. Public organisation submission and configuration routes. Public complaint timeline, messages and attachments. `Complaints`, `ComplaintGuestAccesses`, `ComplaintMessages` and `ComplaintAttachments`. | Public submissions accept `submissionMode` as `registered`, `guest` or `anonymous`. The existing reference and credential routes support both credential-based modes. Public status labels are derived from the lifecycle stage. A staff member follows their own submission through the personal complaint experience. |
+| Submission policy | Tenant `/complaint-submission-settings` and public `/submission-options`. | Registered, guest and anonymous intake can be enabled independently. The anonymous content retention period is set per organisation. |
+
+## Session and complaint access behaviour
+
+- Bearer tokens are valid for 30 minutes and carry a version derived from the Identity security stamp. Each bearer request checks the current account and version. Signing out, changing a password and resetting a password invalidate every outstanding token for that account. Deployment requires existing users to sign in again because tokens already issued lack the version claim.
+- The selected organisation stays in the React session. Each API request independently uses its route organisation and current membership permissions. Staff cannot open their own complaint through the organisation case routes. Aggregate reporting can include those complaints.
+- Existing clients can omit `submissionMode` and continue using authenticated registered intake or unauthenticated guest intake. Older settings payloads that supply the original two settings preserve the current anonymous policy.
+- Guest and anonymous complaints use the same 256-bit credential generator, hash storage, header and expiry and revocation checks. A reference is used only to locate a complaint. The frontend keeps the one-time receipt in memory, so users need to save the credential before closing or reloading the page.
+- Anonymous intake starts disabled. When enabled, the default anonymous content retention period is 365 days from submission and the credential lifetime is 30 days or the configured retention period, whichever is shorter. Disabling new intake preserves existing tracking access until credential expiry, revocation or content expiry.
+- The intake form omits name and email in anonymous mode and sends no bearer token. The API rejects submitted name and email fields in that mode. Public case history shows only complainant responses, public handler replies and public status changes. Anonymous access, communication and retention audits record the organisation and complaint ID.
+
+## Database migration and operational verification
+
+The `AddAccountAndAnonymousComplaintAccess` migration adds opt-in anonymous policy, a retention range constraint, an anonymous complaint identity constraint, a retention index and an optional complaint ID on audit events. Existing complaints keep their prior classification. Existing guest credential hashes are reused.
+
+The hourly retention worker clears expired anonymous narratives, public and internal messages, and applicable history text. It revokes the case credential and marks file content for the existing attachment retention worker to purge. Redacted complaint metadata and audit events remain for reporting and accountability. The database migration can be rolled back on a disposable database. Once a live retention job has removed content, migration rollback cannot recover it.
+
+SQL Server integration coverage includes tenant isolation, ownership and invitation rules, session revocation, anonymous mailbox access, retention and clean migration rollback. React and Playwright coverage exercises organisation selection, stale tenant responses and registered, guest and anonymous complaint flows. Deployment verification also needs the environment's reverse-proxy and telemetry configuration, mail delivery, private attachment storage, and backup retention policy. Those systems determine how long network metadata and backup copies remain available.

@@ -1,0 +1,28 @@
+
+# .NET build output
+bin/
+obj/
+
+# Local configuration and secrets
+appsettings.Development.json
+.env
+.env.*
+
+# IDE and user-specific files
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Logs
+*.log
+
+# Temporary development and migration backups
+*.bak
+*.pre-be10-intake
+*.tmp
+*.orig
+
+# Additional development backup patterns
+*.pre-*-backup
+*.be[0-9][0-9]-backup

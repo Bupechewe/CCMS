@@ -1,0 +1,25 @@
+# .NET build outputs
+bin/
+obj/
+TestResults/
+
+# Local configuration and secrets
+appsettings.Development.json
+.env
+.env.*
+
+# IDE files
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Temporary files
+*.bak
+*.tmp
+*.orig
+*.log
+
+# Development backups
+*.be[0-9][0-9]-backup
+*.pre-*-backup

@@ -1,0 +1,24 @@
+import { expect, test } from '@playwright/test'
+
+test('users can request a new verification link and a password reset from sign-in', async ({ page }) => {
+  const address = 'account@example.invalid'
+  await page.route('**/api/auth/resend-verification', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ email: address })
+    await route.fulfill({ json: { message: 'If an unverified account exists for this email address, a verification link will be sent.' } })
+  })
+  await page.route('**/api/auth/forgot-password', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ email: address })
+    await route.fulfill({ json: { message: 'If an eligible account exists for this email address, a password reset link will be sent.' } })
+  })
+  await page.goto('/login')
+  await page.getByRole('link', { name: 'Resend verification email' }).click()
+  await page.getByLabel('Email address').fill(address)
+  await page.getByRole('button', { name: 'Send verification link' }).click()
+  await expect(page.getByRole('status')).toContainText('If an unverified account exists')
+  await page.getByRole('link', { name: 'Return to sign in' }).click()
+
+  await page.getByRole('link', { name: 'Forgot password?' }).click()
+  await page.getByLabel('Email address').fill(address)
+  await page.getByRole('button', { name: 'Send reset link' }).click()
+  await expect(page.getByRole('status')).toContainText('If an eligible account exists')
+})
