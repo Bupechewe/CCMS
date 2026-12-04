@@ -76,18 +76,25 @@ export interface PublicComplaintMessage {
   author: string | null
 }
 
-export async function getPublicCategories(slug: string): Promise<PublicListResponse> {
-  const response = await apiClient.get<PublicListResponse>(
-    `/public/organizations/${encodeURIComponent(slug)}/categories`,
-  )
-  return response.data
+// The form needs every choice, so follow the pages until the list is complete.
+async function getWholePublicList(path: string): Promise<PublicListResponse> {
+  const pageSize = 100
+  const items: PublicListItem[] = []
+  for (let page = 1; ; page++) {
+    const { data } = await apiClient.get<PublicListResponse>(path, { params: { page, pageSize } })
+    items.push(...data.items)
+    // A short page is the last one, whatever the reported total says.
+    if (data.items.length < pageSize)
+      return { page: 1, pageSize: items.length, totalCount: items.length, items }
+  }
 }
 
-export async function getPublicDepartments(slug: string): Promise<PublicListResponse> {
-  const response = await apiClient.get<PublicListResponse>(
-    `/public/organizations/${encodeURIComponent(slug)}/departments`,
-  )
-  return response.data
+export function getPublicCategories(slug: string): Promise<PublicListResponse> {
+  return getWholePublicList(`/public/organizations/${encodeURIComponent(slug)}/categories`)
+}
+
+export function getPublicDepartments(slug: string): Promise<PublicListResponse> {
+  return getWholePublicList(`/public/organizations/${encodeURIComponent(slug)}/departments`)
 }
 
 export async function getPublicSubmissionOptions(slug: string): Promise<PublicSubmissionOptions> {

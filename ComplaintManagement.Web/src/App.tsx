@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   BarChart3,
   Bell,
@@ -58,6 +58,26 @@ const ReportsPage = lazy(() => import('./pages/ReportsPage'))
 
 function AppShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const closeMenuButton = useRef<HTMLButtonElement>(null)
+  const menuWasOpen = useRef(false)
+
+  // The phone menu takes focus when it opens, closes on Escape and hands focus back.
+  useEffect(() => {
+    if (!mobileMenuOpen) {
+      if (menuWasOpen.current) menuButton.current?.focus()
+      menuWasOpen.current = false
+      return
+    }
+    menuWasOpen.current = true
+    closeMenuButton.current?.focus()
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false)
+    }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [mobileMenuOpen])
+
   const [switchError, setSwitchError] = useState(false)
   const [signOutState, setSignOutState] = useState<'idle' | 'pending' | 'failed'>('idle')
   const {
@@ -162,6 +182,7 @@ function AppShell() {
           </div>
 
           <button
+            ref={closeMenuButton}
             type="button"
             className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden"
             aria-label="Close menu"
@@ -232,6 +253,7 @@ function AppShell() {
         <header className="sticky top-0 z-20 flex h-20 items-center justify-between border-b border-slate-200 bg-white/95 px-5 backdrop-blur sm:px-8">
           <div className="flex items-center gap-3">
             <button
+              ref={menuButton}
               type="button"
               className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 lg:hidden"
               aria-label="Open navigation"

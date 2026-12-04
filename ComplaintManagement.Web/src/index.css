@@ -20,25 +20,28 @@ body {
   min-height: 100vh;
 }
 
-.form-input {
-  width: 100%;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.75rem;
-  background: #fff;
-  padding: 0.625rem 0.75rem;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  color: #0f172a;
-  outline: none;
-}
+/* In the components layer so spacing utilities such as pl-10 can override it. */
+@layer components {
+  .form-input {
+    width: 100%;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.75rem;
+    background: #fff;
+    padding: 0.625rem 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: #0f172a;
+    outline: none;
+  }
 
-.form-input:focus {
-  border-color: #6366f1;
-  box-shadow: 0 0 0 3px #e0e7ff;
-}
+  .form-input:focus {
+    border-color: #6366f1;
+    box-shadow: 0 0 0 3px #e0e7ff;
+  }
 
-.form-input[aria-invalid="true"] {
-  border-color: #ef4444;
+  .form-input[aria-invalid="true"] {
+    border-color: #ef4444;
+  }
 }
 
 .primary-button {

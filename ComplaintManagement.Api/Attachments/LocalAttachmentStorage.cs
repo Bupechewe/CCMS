@@ -76,9 +76,23 @@ public sealed class LocalAttachmentStorage : IAttachmentStorage
             if (Path.GetExtension(safeName).Equals(".txt", StringComparison.OrdinalIgnoreCase))
                 await ValidateUtf8TextAsync(temporaryPath, cancellationToken);
 
+            var sha256 = hash.GetHashAndReset();
+            if (ImageFormatFor(safeName) is { } imageFormat)
+            {
+                // Photos are rewritten from their pixels so no hidden metadata (location, device, owner) is stored.
+                var original = await File.ReadAllBytesAsync(temporaryPath, cancellationToken);
+                var cleaned = await Task.Run(() => ImageMetadataRemover.Clean(original, imageFormat), cancellationToken);
+                if (cleaned.LongLength > AttachmentFilePolicy.MaximumFileSizeBytes)
+                    throw new AttachmentValidationException(
+                        "The image is larger than 10 MB once private metadata is removed. Please upload a smaller image.");
+                await File.WriteAllBytesAsync(temporaryPath, cleaned, cancellationToken);
+                total = cleaned.LongLength;
+                sha256 = SHA256.HashData(cleaned);
+            }
+
             File.Move(temporaryPath, finalPath, overwrite: false);
             movedToFinalPath = true;
-            return new StoredAttachment(storageKey, total, Convert.ToHexString(hash.GetHashAndReset()), safeName, contentType);
+            return new StoredAttachment(storageKey, total, Convert.ToHexString(sha256), safeName, contentType);
         }
         catch
         {
@@ -108,6 +122,24 @@ public sealed class LocalAttachmentStorage : IAttachmentStorage
         return Task.CompletedTask;
     }
 
+    public async Task ReplaceAsync(string storageKey, byte[] content, CancellationToken cancellationToken)
+    {
+        if (!IsValidStorageKey(storageKey)) throw new InvalidOperationException("The attachment storage key is invalid.");
+        var path = GetPath(storageKey);
+        if (!File.Exists(path)) throw new FileNotFoundException("The attachment file does not exist.");
+        var temporaryPath = Path.Combine(_root, "." + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)) + ".tmp");
+        try
+        {
+            await File.WriteAllBytesAsync(temporaryPath, content, cancellationToken);
+            File.Move(temporaryPath, path, overwrite: true);
+        }
+        catch
+        {
+            TryDelete(temporaryPath);
+            throw;
+        }
+    }
+
     private static async Task ValidateUtf8TextAsync(string path, CancellationToken ct)
     {
         try
@@ -128,6 +160,14 @@ public sealed class LocalAttachmentStorage : IAttachmentStorage
             throw new AttachmentValidationException("Plain-text files must be valid UTF-8.");
         }
     }
+
+    internal static SkiaSharp.SKEncodedImageFormat? ImageFormatFor(string fileName) =>
+        Path.GetExtension(fileName).ToLowerInvariant() switch
+        {
+            ".png" => SkiaSharp.SKEncodedImageFormat.Png,
+            ".jpg" or ".jpeg" => SkiaSharp.SKEncodedImageFormat.Jpeg,
+            _ => null
+        };
 
     private string GetPath(string key) => Path.Combine(_root, key + ".bin");
     private static bool IsValidStorageKey(string? key) => key is { Length: 64 } && key.All(c => c is >= '0' and <= '9' or >= 'A' and <= 'F');

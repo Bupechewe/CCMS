@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { login } from '../api/auth'
 import { useAuth } from '../auth/useAuth'
 import { entryDestination, rememberRegistrationDestination } from '../auth/entry-continuation'
+import { returnDestination } from '../auth/return-destination'
 import { PublicHomeLink } from './PublicEntryPages'
 
 const loginSchema = z.object({
@@ -45,10 +46,7 @@ export default function LoginPage({ embedded = false }: { embedded?: boolean }) 
   const navigate = useNavigate()
   const locationState = useLocation().state as { returnTo?: unknown; from?: unknown } | null
   const requestedReturn = locationState?.returnTo ?? locationState?.from
-  const returnTo = typeof requestedReturn === 'string' &&
-    (entryDestination(requestedReturn) || /^\/public\/(organizations\/[a-z0-9-]+|complaints\/CMP-[a-f0-9]+\/track\?mode=registered)$/i.test(requestedReturn) ||
-      /^\/(dashboard|account|my-complaints|complaints(?:\/\d+)?|notifications|reports|organizations\/new|settings(?:\/(?:configuration|workflows|setup))?)(?:\?[^#]*)?$/.test(requestedReturn))
-    ? requestedReturn : '/dashboard'
+  const returnTo = returnDestination(requestedReturn)
   const { isAuthenticated, signIn } = useAuth()
 
 

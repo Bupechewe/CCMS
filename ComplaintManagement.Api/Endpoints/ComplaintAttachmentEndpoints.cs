@@ -281,11 +281,20 @@ public static class ComplaintAttachmentEndpoints
                 return Results.Conflict(new { message = "This complaint has reached its attachment quota. Delete older files and wait for their retention period to expire before uploading more." });
             }
 
+            // On anonymous complaints a complainant's file name can identify them, so it is replaced and never stored.
+            var fileName = stored.OriginalFileName;
+            if (complaint.IsAnonymous && publicContext is not null)
+            {
+                var sequence = await db.ComplaintAttachments.CountAsync(a =>
+                    a.ComplaintId == complaint.Id && a.OrganizationId == complaint.OrganizationId, ct) + 1;
+                fileName = AttachmentFilePolicy.AnonymousFileName(sequence, stored.OriginalFileName);
+            }
+
             var now = DateTime.UtcNow;
             var attachment = new ComplaintAttachment
             {
                 OrganizationId = complaint.OrganizationId, ComplaintId = complaint.Id, UploadedByUserId = userId,
-                StorageKey = stored.StorageKey, OriginalFileName = stored.OriginalFileName, ContentType = stored.ContentType,
+                StorageKey = stored.StorageKey, OriginalFileName = fileName, ContentType = stored.ContentType,
                 SizeBytes = stored.SizeBytes, Sha256Hash = stored.Sha256Hash, Visibility = visibility, CreatedAt = now
             };
             db.ComplaintAttachments.Add(attachment);
