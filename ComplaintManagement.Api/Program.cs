@@ -1544,7 +1544,7 @@ publicIntake.MapPost("/complaints/{reference}/guest/revoke", async (
     if (complaint is null) return Results.NotFound();
 
     await using var transaction = await db.Database.BeginTransactionAsync(ct);
-    await db.Complaints.FromSqlInterpolated(
+    await db.Complaints.FromSql(
         $"SELECT * FROM [Complaints] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {complaint.Id} AND [OrganizationId] = {complaint.OrganizationId}")
         .AsNoTracking().SingleAsync(ct);
     var now = DateTime.UtcNow;
@@ -1667,7 +1667,7 @@ complaints.MapPatch("/organizations/{organizationId:int}/complaints/{complaintId
     if (request.Reason?.Length > 500) return Results.BadRequest(new { message = "Assignment reason cannot exceed 500 characters." });
 
     await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
-    var complaint = await db.Complaints.FromSqlInterpolated(
+    var complaint = await db.Complaints.FromSql(
         $"SELECT * FROM [Complaints] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {complaintId} AND [OrganizationId] = {organizationId}")
         .SingleOrDefaultAsync(ct);
     if (complaint is null) return Results.NotFound();
@@ -1755,7 +1755,7 @@ complaints.MapPatch("/organizations/{organizationId:int}/complaints/{complaintId
         return Results.BadRequest(new { message = "The target state, reason, or resolution summary is invalid." });
 
     await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
-    var complaintQuery = db.Complaints.FromSqlInterpolated(
+    var complaintQuery = db.Complaints.FromSql(
         $"SELECT * FROM [Complaints] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {complaintId} AND [OrganizationId] = {organizationId}");
     if (!OrganizationRolePermissions.HasPermission(membership.Role, OrganizationPermission.ViewOrganizationComplaints) &&
         OrganizationRolePermissions.HasPermission(membership.Role, OrganizationPermission.ViewAssignedComplaints))
@@ -1886,7 +1886,7 @@ complaints.MapPatch("/organizations/{organizationId:int}/complaints/{complaintId
         .Where(option => option.OrganizationId == organizationId && option.Priority == priority)
         .Select(option => (bool?)option.IsActive)
         .SingleOrDefaultAsync(ct);
-    var query = db.Complaints.FromSqlInterpolated(
+    var query = db.Complaints.FromSql(
         $"SELECT * FROM [Complaints] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {complaintId} AND [OrganizationId] = {organizationId}");
     if (!OrganizationRolePermissions.HasPermission(membership.Role, OrganizationPermission.ViewOrganizationComplaints) &&
         OrganizationRolePermissions.HasPermission(membership.Role, OrganizationPermission.ViewAssignedComplaints))
@@ -2038,10 +2038,10 @@ complaints.MapPatch("/organizations/{organizationId:int}/workflows/states/{state
     if (await db.LockOrganizationAsync(organizationId, ct) is not { IsActive: true }) return Results.Forbid();
     // Lock complaints before workflow states, matching the complaint-transition endpoint's lock order.
     // This prevents a concurrent transition from entering the state while its meaning changes.
-    var complaintsInState = await db.Complaints.FromSqlInterpolated(
+    var complaintsInState = await db.Complaints.FromSql(
         $"SELECT * FROM [Complaints] WITH (UPDLOCK, HOLDLOCK) WHERE [OrganizationId] = {organizationId} AND [WorkflowStateId] = {stateId}")
         .ToListAsync(ct);
-    var state = await db.WorkflowStates.FromSqlInterpolated(
+    var state = await db.WorkflowStates.FromSql(
         $"SELECT s.* FROM [WorkflowStates] AS s WITH (UPDLOCK, HOLDLOCK) INNER JOIN [WorkflowDefinitions] AS w ON w.[Id] = s.[WorkflowDefinitionId] WHERE s.[Id] = {stateId} AND w.[OrganizationId] = {organizationId}")
         .SingleOrDefaultAsync(ct);
     if (state is null) return Results.NotFound();
@@ -2116,7 +2116,7 @@ complaints.MapPost("/organizations/{organizationId:int}/complaints/{complaintId:
         await db.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable, ct);
 
-    var complaint = await db.Complaints.FromSqlInterpolated(
+    var complaint = await db.Complaints.FromSql(
         $"SELECT * FROM [Complaints] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {complaintId} AND [OrganizationId] = {organizationId}")
         .SingleOrDefaultAsync(ct);
 
@@ -2194,7 +2194,7 @@ publicIntake.MapPost("/complaints/{reference}/messages", async (
     if (visible is null) return Results.NotFound();
 
     await using var transaction = await db.Database.BeginTransactionAsync(ct);
-    await db.Complaints.FromSqlInterpolated(
+    await db.Complaints.FromSql(
         $"SELECT * FROM [Complaints] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {visible.Id} AND [OrganizationId] = {visible.OrganizationId}")
         .AsNoTracking().SingleAsync(ct);
     var complaint = await PublicComplaintAccess.VisibleComplaints(reference, http, db).SingleOrDefaultAsync(ct);

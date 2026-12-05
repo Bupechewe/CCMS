@@ -143,7 +143,7 @@ public sealed class SlaEscalationWorker : BackgroundService
 
         // Serialize competing processors on the same SLA cycle.
         var cycle = await db.ComplaintSlas
-            .FromSqlInterpolated(
+            .FromSql(
                 $"SELECT * FROM [ComplaintSlas] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {cycleId}")
             .SingleOrDefaultAsync(ct);
 

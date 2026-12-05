@@ -34,7 +34,7 @@ public class MailKitEmailService(
             stage = "authenticate";
             await client.AuthenticateAsync(settings.SmtpUsername, settings.SmtpPassword, cancellationToken);
             stage = "send";
-            await client.SendAsync(message, cancellationToken);
+            await client.SendAsync(new SmtpSendRequest(message), cancellationToken);
         }
         catch (Exception error) when (!cancellationToken.IsCancellationRequested)
         {

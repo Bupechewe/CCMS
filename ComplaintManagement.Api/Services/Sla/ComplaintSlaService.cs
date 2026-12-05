@@ -25,7 +25,7 @@ public static class ComplaintSlaService
         // Update lock prevents simultaneous writers from reading
         // the same pending first-response state.
         var cycle = await db.ComplaintSlas
-            .FromSqlInterpolated(
+            .FromSql(
                 $"SELECT * FROM [ComplaintSlas] WITH (UPDLOCK, HOLDLOCK) WHERE [OrganizationId] = {organizationId} AND [ComplaintId] = {complaintId} AND [EndedAt] IS NULL AND [FirstResponseAt] IS NULL")
             .OrderByDescending(s => s.CycleNumber)
             .FirstOrDefaultAsync(ct);
