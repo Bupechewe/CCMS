@@ -26,6 +26,10 @@ public static class AttachmentFilePolicy
         return safe;
     }
 
+    // Anonymous complainants' own file names are never kept because they can reveal who they are.
+    public static string AnonymousFileName(int sequence, string safeFileName) =>
+        $"attachment-{sequence}{Path.GetExtension(safeFileName).ToLowerInvariant()}";
+
     public static bool TryGetContentType(string fileName, out string contentType)
     {
         contentType = Path.GetExtension(fileName).ToLowerInvariant() switch

@@ -205,7 +205,7 @@ function ComplaintTracking({ reference, registered, anonymous, signedIn }: {
             </form>
           </WorkspacePanel>
 
-          <ComplaintAttachments scope={{ kind: 'public', reference, guestToken }} />
+          <ComplaintAttachments scope={{ kind: 'public', reference, guestToken }} anonymous={anonymous} />
           {!registered && <button type="button" className="workspace-secondary"
             disabled={revoking || loading || sending || loadingOlder} onClick={() => void revokeAccess()}>
             {revoking ? 'Revoking…' : 'Revoke tracking credential'}

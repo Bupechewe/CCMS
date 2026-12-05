@@ -188,6 +188,7 @@ builder.Services.AddOptions<EmailOptions>()
     .ValidateOnStart();
 builder.Services.AddTransient<IEmailService, MailKitEmailService>();
 builder.Services.Configure<AttachmentStorageOptions>(builder.Configuration.GetSection("AttachmentStorage"));
+builder.Services.Configure<AnonymousRetentionOptions>(builder.Configuration.GetSection("AnonymousRetention"));
 builder.Services.AddSingleton<IAttachmentStorage, LocalAttachmentStorage>();
 builder.Services.AddHostedService<AttachmentRetentionWorker>();
 builder.Services.AddHostedService<AnonymousComplaintRetentionWorker>();
@@ -196,6 +197,10 @@ builder.Services.AddHostedService<ComplaintManagement.Api.Services.Sla.SlaEscala
 
 var app = builder.Build();
 _ = app.Services.GetRequiredService<IAttachmentStorage>(); // Fail fast if private storage is misconfigured.
+
+// One-off maintenance: `-- --clean-stored-photos [--apply]` cleans old photos and exits without serving requests.
+if (await ComplaintManagement.Api.Attachments.StoredPhotoCleanupCommand.RunIfRequestedAsync(app.Services, args, Console.Out))
+    return;
 
 if (app.Environment.IsDevelopment())
 {
@@ -289,25 +294,42 @@ auth.MapPost("/register", async (
         EmailConfirmed = false
     };
 
-    IdentityResult created;
-    try
+    var registrationFailed = new { message = "Registration could not be completed. Check your details and try again." };
+    if (!await AccountEntry.MeetsPasswordPolicyAsync(userManager, user, request.Password))
+        return Results.BadRequest(registrationFailed);
+
+    // New and already-registered addresses get the same response. Only the mailbox owner learns the difference.
+    var alreadyRegistered = await userManager.FindByEmailAsync(email) is not null;
+    if (alreadyRegistered)
     {
-        created = await userManager.CreateAsync(user, request.Password);
+        AccountEntry.SpendPasswordHashingTime(userManager, request.Password);
     }
-    catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+    else
     {
-        return Results.BadRequest(new { message = "Registration could not be completed. Check your details and try again." });
-    }
-    if (!created.Succeeded)
-        return Results.BadRequest(new
+        try
         {
-            message = "Registration could not be completed. Check your details and try again."
-        });
+            var created = await userManager.CreateAsync(user, request.Password);
+            if (!created.Succeeded)
+            {
+                // A parallel request can register the address between the lookup and the insert.
+                alreadyRegistered = created.Errors.Any(error => error.Code is "DuplicateEmail" or "DuplicateUserName");
+                if (!alreadyRegistered)
+                    return Results.BadRequest(registrationFailed);
+            }
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            alreadyRegistered = true;
+        }
+    }
 
     try
     {
-        await SendVerificationEmailAsync(user, userManager, emailService, emailOptions.Value, ct,
-            request.ContinueTo, request.InvitationToken);
+        if (alreadyRegistered)
+            await SendExistingAccountNoticeAsync(email, emailService, emailOptions.Value, ct);
+        else
+            await SendVerificationEmailAsync(user, userManager, emailService, emailOptions.Value, ct,
+                request.ContinueTo, request.InvitationToken);
     }
     catch (Exception) when (!ct.IsCancellationRequested)
     {
@@ -321,8 +343,8 @@ auth.MapPost("/register", async (
         message = emailOptions.Value.UsesSandboxSmtp
             ? "Open the verification link in the Mailtrap Sandbox inbox before signing in."
             : "Open the verification link in your email before signing in.",
-        email = user.Email,
-        emailConfirmed = user.EmailConfirmed
+        email,
+        emailConfirmed = false
     });
 }).WithName("Register");
 
@@ -505,8 +527,23 @@ auth.MapPost("/login", async (
     var user = await userManager.FindByEmailAsync(email);
     if (user is null || !user.IsActive)
     {
+        AccountEntry.SpendPasswordHashingTime(userManager, request.Password);
         logger.LogInformation("Account sign-in denied.");
         return Results.Unauthorized();
+    }
+
+    if (!await userManager.IsEmailConfirmedAsync(user))
+    {
+        var unconfirmed = await AccountEntry.CheckUnconfirmedAsync(userManager, user, request.Password);
+        logger.LogInformation("Account sign-in denied.");
+        return unconfirmed switch
+        {
+            UnconfirmedSignIn.VerificationRequired =>
+                Results.Json(new { message = "Verify your email address before signing in." }, statusCode: 403),
+            UnconfirmedSignIn.LockedOut =>
+                Results.Problem(title: "Account temporarily locked.", statusCode: 423),
+            _ => Results.Unauthorized()
+        };
     }
 
     var signIn = await signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
@@ -515,8 +552,6 @@ auth.MapPost("/login", async (
         logger.LogInformation("Account sign-in denied.");
         if (signIn.IsLockedOut)
             return Results.Problem(title: "Account temporarily locked.", statusCode: 423);
-        if (signIn.IsNotAllowed)
-            return Results.Json(new { message = "Verify your email address before signing in." }, statusCode: 403);
         return Results.Unauthorized();
     }
 
@@ -1525,9 +1560,14 @@ publicIntake.MapPost("/complaints/{reference}/guest/revoke", async (
 }).RequireRateLimiting("public-intake").WithTags("Complaint Intake");
 
 complaints.MapGet("/organizations/{organizationId:int}/complaints", async (
-    int organizationId, ClaimsPrincipal principal, ComplaintDbContext db, CancellationToken ct) =>
+    int organizationId, int? page, int? pageSize, ClaimsPrincipal principal, HttpContext http,
+    ComplaintDbContext db, CancellationToken ct) =>
 {
     if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+    var requestedPage = page ?? 1;
+    var requestedPageSize = pageSize ?? 25;
+    if (requestedPage is < 1 or > 1_000_000 || requestedPageSize is < 1 or > 100)
+        return Results.BadRequest(new { message = "Page must be between 1 and 1000000, and pageSize between 1 and 100." });
     var membership = await db.OrganizationMemberships.AsNoTracking().FirstOrDefaultAsync(m =>
         m.OrganizationId == organizationId && m.UserId == userId && m.IsActive && m.Organization.IsActive && m.User.IsActive, ct);
     if (membership is null) return Results.Forbid();
@@ -1541,7 +1581,9 @@ complaints.MapGet("/organizations/{organizationId:int}/complaints", async (
         query = query.Where(c => c.AssignedToUserId == userId);
     else return Results.Forbid();
 
-    var rows = await query.OrderByDescending(c => c.SubmittedAt)
+    http.Response.Headers["X-Total-Count"] = (await query.CountAsync(ct)).ToString();
+    var rows = await query.OrderByDescending(c => c.SubmittedAt).ThenByDescending(c => c.Id)
+        .Skip((requestedPage - 1) * requestedPageSize).Take(requestedPageSize)
         .Select(c => new { c.Id, c.Subject, c.Description, c.Status, c.SubmittedAt, c.UpdatedAt,
             c.PublicReference, c.CategoryId, c.DepartmentId,
             c.AssignedToUserId, AssignedTo = c.AssignedToUser == null ? null : c.AssignedToUser.FullName,
@@ -2215,6 +2257,18 @@ static async Task SendVerificationEmailAsync(
         $"<p>Hello {safeName},</p><p>Confirm your email address to activate your account.</p>" +
         $"<p><a href=\"{safeUrl}\">Verify email address</a></p>" +
         "<p>This link expires in 24 hours. If you did not create this account, you can ignore this message.</p>", ct);
+}
+
+// No verification link here: the earlier account may have been created by someone else.
+static async Task SendExistingAccountNoticeAsync(
+    string recipient, IEmailService emailService, EmailOptions emailOptions, CancellationToken ct)
+{
+    var safeUrl = HtmlEncoder.Default.Encode($"{emailOptions.VerificationBaseUrl.TrimEnd('/')}/login");
+    await emailService.SendEmailAsync(recipient, "Your Complaint Management System account",
+        "<p>Someone tried to register with this email address, which already has an account. Nothing was changed.</p>" +
+        $"<p>If this was you, <a href=\"{safeUrl}\">go to the sign-in page</a>. " +
+        "You can request a new verification email or reset your password there.</p>" +
+        "<p>If this was not you, you can ignore this message.</p>", ct);
 }
 
 static bool TryGetUserId(ClaimsPrincipal principal, out int userId) =>

@@ -1,4 +1,5 @@
 using ComplaintManagement.Api.Data;
+using ComplaintManagement.Api.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -12,47 +13,106 @@ public sealed class AttachmentRetentionWorker(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromHours(6));
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        if (options.Value.CleanupInterval() is not { } interval)
         {
-            try { await PurgeExpiredAsync(stoppingToken); }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            catch (Exception ex) { logger.LogError(ex, "Attachment retention purge failed; it will be retried at the next interval."); }
-        }
-    }
-
-    private async Task PurgeExpiredAsync(CancellationToken ct)
-    {
-        var retentionDays = Math.Clamp(options.Value.RetentionDays, 1, 3650);
-        var cutoff = DateTime.UtcNow.AddDays(-retentionDays);
-        List<(long Id, string StorageKey)> expired;
-        using (var queryScope = scopeFactory.CreateScope())
-        {
-            var queryDb = queryScope.ServiceProvider.GetRequiredService<ComplaintDbContext>();
-            var rows = await queryDb.ComplaintAttachments.AsNoTracking()
-                .Where(a => a.DeletedAt != null && a.StorageKey != null && a.PurgedAt == null &&
-                    (a.DeletedAt <= cutoff || queryDb.Complaints.Any(c =>
-                        c.Id == a.ComplaintId && c.OrganizationId == a.OrganizationId && c.AnonymousContentPurgedAt != null)))
-                .OrderBy(a => a.DeletedAt).Select(a => new { a.Id, a.StorageKey }).Take(100).ToListAsync(ct);
-            expired = rows.Select(a => (Id: a.Id, StorageKey: a.StorageKey!)).ToList();
+            logger.LogWarning("Attachment cleanup is off. Deleted and expired attachment files stay in storage.");
+            return;
         }
 
-        foreach (var item in expired)
+        await Task.Yield(); // Let the application finish starting before the first run.
+        using var timer = new PeriodicTimer(interval);
+        do
         {
             try
             {
-                using var itemScope = scopeFactory.CreateScope();
-                var db = itemScope.ServiceProvider.GetRequiredService<ComplaintDbContext>();
-                var storage = itemScope.ServiceProvider.GetRequiredService<IAttachmentStorage>();
-                await storage.DeleteAsync(item.StorageKey, ct);
-                var row = await db.ComplaintAttachments.FirstOrDefaultAsync(a => a.Id == item.Id && a.StorageKey == item.StorageKey, ct);
-                if (row is null) continue;
-                row.StorageKey = null;
-                row.PurgedAt = DateTime.UtcNow;
-                await db.SaveChangesAsync(ct);
+                var run = await PurgeExpiredAsync(stoppingToken);
+                logger.LogInformation("Attachment cleanup finished: {Purged} purged, {Skipped} skipped.",
+                    run.Purged, run.Skipped);
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch (Exception ex) { logger.LogWarning(ex, "Could not purge attachment metadata record {AttachmentId}; it will be retried.", item.Id); }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (Exception ex) { logger.LogError(ex, "Attachment retention purge failed; it will be retried at the next interval."); }
         }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    internal async Task<(int Purged, int Skipped)> PurgeExpiredAsync(CancellationToken ct)
+    {
+        const int batchSize = 100;
+        var retentionDays = Math.Min(options.Value.RetentionDays, 3650);
+        if (retentionDays <= 0) return (0, 0);
+        var cutoff = DateTime.UtcNow.AddDays(-retentionDays);
+        var purged = 0;
+        var skipped = 0;
+        var batchCount = 0;
+        do
+        {
+            List<(long Id, int OrganizationId, int ComplaintId, string StorageKey)> expired;
+            using (var queryScope = scopeFactory.CreateScope())
+            {
+                var queryDb = queryScope.ServiceProvider.GetRequiredService<ComplaintDbContext>();
+                var rows = await queryDb.ComplaintAttachments.AsNoTracking()
+                    .Where(a => a.DeletedAt != null && a.StorageKey != null && a.PurgedAt == null &&
+                        (a.DeletedAt <= cutoff || queryDb.Complaints.Any(c =>
+                            c.Id == a.ComplaintId && c.OrganizationId == a.OrganizationId && c.AnonymousContentPurgedAt != null)))
+                    .OrderBy(a => a.DeletedAt).ThenBy(a => a.Id)
+                    .Select(a => new { a.Id, a.OrganizationId, a.ComplaintId, a.StorageKey })
+                    .Take(batchSize).ToListAsync(ct);
+                expired = rows.Select(a => (a.Id, a.OrganizationId, a.ComplaintId, a.StorageKey!)).ToList();
+            }
+
+            batchCount = expired.Count;
+            var skippedBefore = skipped;
+            foreach (var item in expired)
+            {
+                try
+                {
+                    using var itemScope = scopeFactory.CreateScope();
+                    var db = itemScope.ServiceProvider.GetRequiredService<ComplaintDbContext>();
+                    var storage = itemScope.ServiceProvider.GetRequiredService<IAttachmentStorage>();
+                    await storage.DeleteAsync(item.StorageKey, ct);
+                    var row = await db.ComplaintAttachments.FirstOrDefaultAsync(a => a.Id == item.Id && a.StorageKey == item.StorageKey, ct);
+                    if (row is null) continue;
+                    var now = DateTime.UtcNow;
+                    row.StorageKey = null;
+                    row.PurgedAt = now;
+                    db.OrganizationAuditEvents.Add(Audit(item.OrganizationId, item.ComplaintId, "ComplaintAttachmentPurged", now));
+                    await db.SaveChangesAsync(ct);
+                    purged++;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception ex)
+                {
+                    skipped++;
+                    logger.LogWarning(ex, "Could not purge attachment metadata record {AttachmentId}; it will be retried.", item.Id);
+                    await AuditSkipAsync(item.OrganizationId, item.ComplaintId, ct);
+                }
+            }
+
+            // A skipped item stays in the queue, so stop here and retry at the next interval.
+            if (skipped > skippedBefore) break;
+        }
+        while (batchCount == batchSize);
+
+        return (purged, skipped);
+    }
+
+    private async Task AuditSkipAsync(int organizationId, int complaintId, CancellationToken ct)
+    {
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ComplaintDbContext>();
+            db.OrganizationAuditEvents.Add(Audit(organizationId, complaintId, "ComplaintAttachmentPurgeSkipped", DateTime.UtcNow));
+            await db.SaveChangesAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { logger.LogError(ex, "Could not record a skipped attachment purge."); }
+    }
+
+    private static OrganizationAuditEvent Audit(int organizationId, int complaintId, string eventType, DateTime occurredAt) =>
+        new()
+        {
+            OrganizationId = organizationId, TargetComplaintId = complaintId,
+            EventType = eventType, OccurredAt = occurredAt
+        };
 }

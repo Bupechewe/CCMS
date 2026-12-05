@@ -1,34 +1,58 @@
 using ComplaintManagement.Api.Data;
+using ComplaintManagement.Api.Models;
 using ComplaintManagement.Api.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace ComplaintManagement.Api.Services;
 
 internal sealed class AnonymousComplaintRetentionWorker(
-    IServiceScopeFactory scopes, ILogger<AnonymousComplaintRetentionWorker> logger) : BackgroundService
+    IServiceScopeFactory scopes, ILogger<AnonymousComplaintRetentionWorker> logger,
+    IOptions<AnonymousRetentionOptions> options) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromHours(1));
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        if (options.Value.CleanupInterval() is not { } interval)
+        {
+            logger.LogWarning("Anonymous complaint retention is off. Expired anonymous content is not removed.");
+            return;
+        }
+
+        await Task.Yield(); // Let the application finish starting before the first run.
+        using var timer = new PeriodicTimer(interval);
+        do
         {
             try
             {
                 using var scope = scopes.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<ComplaintDbContext>();
-                while (await PurgeBatchAsync(db, stoppingToken) == 100)
+                var checkedCount = 0;
+                var skipped = 0;
+                int batch;
+                do
+                {
+                    var skippedBefore = skipped;
+                    batch = await PurgeBatchAsync(db, stoppingToken, () => skipped++);
+                    checkedCount += batch;
                     db.ChangeTracker.Clear();
+                    if (skipped - skippedBefore == batch) break;
+                }
+                while (batch == 100);
+
+                logger.LogInformation("Anonymous retention finished: {Purged} purged, {Skipped} skipped.",
+                    checkedCount - skipped, skipped);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Anonymous complaint retention failed; it will be retried.");
             }
-
         }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    internal static async Task<int> PurgeBatchAsync(ComplaintDbContext db, CancellationToken ct)
+    internal static async Task<int> PurgeBatchAsync(
+        ComplaintDbContext db, CancellationToken ct, Action? onSkipped = null)
     {
         var now = DateTime.UtcNow;
         var candidates = await db.Complaints.AsNoTracking()
@@ -46,7 +70,20 @@ internal sealed class AnonymousComplaintRetentionWorker(
                 .Where(c => c.IsAnonymous && c.AnonymousContentPurgedAt == null &&
                     c.SubmittedAt.AddDays(c.Organization.AnonymousRetentionDays) <= now)
                 .SingleOrDefaultAsync(ct);
-            if (complaint is null) continue;
+            if (complaint is null)
+            {
+                // It stopped being eligible after the batch was selected.
+                db.OrganizationAuditEvents.Add(new OrganizationAuditEvent
+                {
+                    OrganizationId = candidate.OrganizationId, TargetComplaintId = candidate.Id,
+                    EventType = "AnonymousComplaintPurgeSkipped", OccurredAt = now
+                });
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                db.ChangeTracker.Clear();
+                onSkipped?.Invoke();
+                continue;
+            }
 
             complaint.Subject = "Anonymous complaint (content expired)";
             complaint.Description = string.Empty;

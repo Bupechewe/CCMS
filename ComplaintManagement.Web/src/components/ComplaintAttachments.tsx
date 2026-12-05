@@ -9,9 +9,10 @@ import { WorkspaceError, WorkspacePanel } from './WorkspacePanels'
 
 const fileLimit = 10 * 1024 * 1024
 
-export default function ComplaintAttachments({ scope, canManageInternal = false, onChanged }: {
+export default function ComplaintAttachments({ scope, canManageInternal = false, anonymous = false, onChanged }: {
   scope: AttachmentScope
   canManageInternal?: boolean
+  anonymous?: boolean
   onChanged?: () => void
 }) {
   const organizationId = scope.kind === 'staff' ? scope.organizationId : undefined
@@ -117,11 +118,17 @@ export default function ComplaintAttachments({ scope, canManageInternal = false,
       <p id={`${fieldId}-rules`} className="workspace-meta">
         PDF, PNG, JPEG, or UTF-8 text. Up to 10 MB per file, with a retained limit of 20 files and 50 MB per complaint.
         {target.kind === 'public' && ' Your uploads are visible to the staff working on this complaint.'}
+        {' '}Location, device and other hidden details are removed from photos.
       </p>
+      {anonymous && <p id={`${fieldId}-anonymous`} className="workspace-meta">
+        To protect your anonymity, file names are replaced with generic names. PDF and text files are kept exactly as
+        you upload them, and a PDF can contain personal details such as the author&apos;s name, so check it before you
+        upload it.
+      </p>}
       <form className="workspace-filters" onSubmit={(event) => { event.preventDefault(); void upload() }}>
         <label htmlFor={fieldId} className="grow">Choose a file
           <input id={fieldId} ref={fileRef} type="file" accept=".pdf,.png,.jpg,.jpeg,.txt"
-            aria-describedby={`${fieldId}-rules`} disabled={Boolean(action)}
+            aria-describedby={anonymous ? `${fieldId}-rules ${fieldId}-anonymous` : `${fieldId}-rules`} disabled={Boolean(action)}
             onChange={(event) => setFile(event.target.files?.[0])} className="form-input" />
         </label>
         {canManageInternal && <div className="workspace-field">

@@ -28,16 +28,117 @@ using Xunit;
 
 namespace ComplaintManagement.Tests;
 
-// One SQL Server container is shared by the class. Each test gets its own database.
+// Tests run against a throwaway SQL Server in Docker by default. Setting the
+// CCMS_TEST_SQLSERVER environment variable to a server connection string (for example
+// Server=.\SQLEXPRESS;Integrated Security=true;TrustServerCertificate=true, or just .\SQLEXPRESS) runs them on
+// that server instead. Each test then gets its own database named Complaint(Tests|Migrations)_<32 hex>,
+// and only databases with that exact shape that this run created are ever dropped.
 public sealed class SqlServerFixture : IAsyncLifetime
 {
-    public MsSqlContainer Sql { get; } = new MsSqlBuilder()
-        .WithImage("ccms-sqlserver-test:2022-stable")
-        .WithPassword("Test_only_Password!2026")
-        .Build();
+    public const string ExternalServerVariable = "CCMS_TEST_SQLSERVER";
 
-    public Task InitializeAsync() => Sql.StartAsync();
-    public Task DisposeAsync() => Sql.DisposeAsync().AsTask();
+    private static readonly Regex OwnedName =
+        new("^Complaint(Tests|Migrations)_[0-9a-f]{32}$", RegexOptions.CultureInvariant);
+
+    private readonly string? _external =
+        Environment.GetEnvironmentVariable(ExternalServerVariable) is { } value && !string.IsNullOrWhiteSpace(value)
+            ? NormalizeServerSetting(value)
+            : null;
+    private MsSqlContainer? _container;
+    private readonly System.Collections.Concurrent.ConcurrentBag<string> _created = new();
+
+    public bool UsesExternalServer => _external is not null;
+
+    // Accepts a full connection string, or just a server name such as .\SQLEXPRESS, which then
+    // uses Windows sign-in. Anything that is not a usable setting fails with a plain explanation
+    // instead of a failure inside every test.
+    public static string NormalizeServerSetting(string setting)
+    {
+        var trimmed = setting.Trim();
+        var connectionString = trimmed.Contains('=')
+            ? trimmed
+            : $"Server={trimmed};Integrated Security=true;TrustServerCertificate=true";
+        try
+        {
+            var builder = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString);
+            if (string.IsNullOrWhiteSpace(builder.DataSource) || builder.DataSource.StartsWith('<'))
+                throw new ArgumentException("No server name.");
+            return builder.ConnectionString;
+        }
+        catch (ArgumentException)
+        {
+            throw new InvalidOperationException(
+                $"{ExternalServerVariable} must be a SQL Server name such as .\\SQLEXPRESS or a full connection string such as " +
+                "Server=.\\SQLEXPRESS;Integrated Security=true;TrustServerCertificate=true. " +
+                $"To use Docker instead, remove the variable (PowerShell: Remove-Item Env:{ExternalServerVariable}).");
+        }
+    }
+
+    public string GetConnectionString() => _external ?? _container!.GetConnectionString();
+
+    // Only names this fixture generates may be dropped; the real application database never matches.
+    public static bool IsOwnedDatabaseName(string name) => OwnedName.IsMatch(name);
+
+    public string NewDatabaseName(string kind)
+    {
+        var name = $"Complaint{kind}_{Guid.NewGuid():N}";
+        if (!IsOwnedDatabaseName(name))
+            throw new ArgumentException($"Unsupported test database kind '{kind}'.", nameof(kind));
+        _created.Add(name);
+        return name;
+    }
+
+    public string ConnectionStringFor(string databaseName) =>
+        new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(GetConnectionString())
+        {
+            InitialCatalog = databaseName
+        }.ConnectionString;
+
+    public async Task DropAsync(string databaseName)
+    {
+        // The Docker container is discarded as a whole, so only an external server needs cleaning.
+        if (!UsesExternalServer || !IsOwnedDatabaseName(databaseName)) return;
+
+        Microsoft.Data.SqlClient.SqlConnection.ClearAllPools();
+        var master = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(GetConnectionString())
+        {
+            InitialCatalog = "master"
+        };
+        await using var connection = new Microsoft.Data.SqlClient.SqlConnection(master.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandTimeout = 120;
+        command.CommandText =
+            $"IF DB_ID(N'{databaseName}') IS NOT NULL BEGIN " +
+            $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; " +
+            $"DROP DATABASE [{databaseName}]; END";
+        await command.ExecuteNonQueryAsync();
+    }
+
+    public Task InitializeAsync()
+    {
+        if (_external is not null) return Task.CompletedTask;
+
+        _container = new MsSqlBuilder("ccms-sqlserver-test:2022-stable")
+            .WithPassword("Test_only_Password!2026")
+            .Build();
+        return _container.StartAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (_container is not null)
+        {
+            await _container.DisposeAsync();
+            return;
+        }
+
+        // Anything a test did not already drop (for example after a failed test).
+        foreach (var name in _created)
+        {
+            try { await DropAsync(name); } catch { /* leave it; the next run uses new names */ }
+        }
+    }
 }
 
 
@@ -67,6 +168,7 @@ public sealed class TenantIsolationTests : IClassFixture<SqlServerFixture>, IAsy
     private const string SigningKey = "dGVzdC1vbmx5LXNpZ25pbmcta2V5LWF0LWxlYXN0LTMyLWJ5dGVzIQ==";
 
     private readonly SqlServerFixture _sqlServer;
+    private string _databaseName = string.Empty;
     private WebApplicationFactory<Program>? _factory;
     private HttpClient? _client;
     private int _userId;
@@ -86,17 +188,18 @@ public sealed class TenantIsolationTests : IClassFixture<SqlServerFixture>, IAsy
 
     public async Task InitializeAsync()
     {
-        var databaseName = $"ComplaintTests_{Guid.NewGuid():N}";
-        var connectionString = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(_sqlServer.Sql.GetConnectionString())
-        {
-            InitialCatalog = databaseName
-        }.ConnectionString;
+        _databaseName = _sqlServer.NewDatabaseName("Tests");
+        var databaseName = _databaseName;
+        var connectionString = _sqlServer.ConnectionStringFor(databaseName);
 
         _storageRoot = Path.Combine(Path.GetTempPath(), "ccms-attachment-tests", Guid.NewGuid().ToString("N"));
         var settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:ComplaintDatabase"] = connectionString,
             ["AttachmentStorage:RootPath"] = _storageRoot,
+            // Cleanup jobs stay off so a startup run cannot race tests that call them directly.
+            ["AttachmentStorage:PurgeIntervalHours"] = "0",
+            ["AnonymousRetention:IntervalMinutes"] = "0",
             ["Jwt:SigningKey"] = SigningKey,
             ["Jwt:Issuer"] = Issuer,
             ["Jwt:Audience"] = Audience,
@@ -4959,6 +5062,79 @@ public sealed class TenantIsolationTests : IClassFixture<SqlServerFixture>, IAsy
     }
 
     [Fact]
+    public async Task Anonymous_Complainant_File_Names_Are_Replaced_And_Staff_File_Names_Are_Kept()
+    {
+        var portal = $"/api/public/organizations/{_organizationASlug}";
+        using (var settings = AuthorizedRequest(HttpMethod.Put, $"/api/organizations/{_organizationAId}/complaint-submission-settings"))
+        {
+            settings.Content = JsonContent.Create(new
+            {
+                allowRegisteredSubmissions = false, allowGuestSubmissions = false,
+                allowAnonymousSubmissions = true, anonymousRetentionDays = 90
+            });
+            Assert.Equal(HttpStatusCode.OK, (await Client.SendAsync(settings)).StatusCode);
+        }
+        using var submitted = await Client.PostAsJsonAsync(portal + "/complaints",
+            new { submissionMode = "anonymous", subject = "Anonymous files", description = "With evidence." });
+        Assert.Equal(HttpStatusCode.Created, submitted.StatusCode);
+        using var receipt = JsonDocument.Parse(await submitted.Content.ReadAsStringAsync());
+        var reference = receipt.RootElement.GetProperty("reference").GetString();
+        var token = receipt.RootElement.GetProperty("guestAccessToken").GetString();
+        int complaintId;
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ComplaintDbContext>();
+            complaintId = (await db.Complaints.SingleAsync(c => c.PublicReference == reference)).Id;
+        }
+
+        async Task<JsonDocument> Upload(HttpRequestMessage request, byte[] content, string name)
+        {
+            using var multipart = new MultipartFormDataContent();
+            multipart.Add(new ByteArrayContent(content), "file", name);
+            request.Content = multipart;
+            using var response = await Client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        }
+
+        HttpRequestMessage GuestUpload()
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, $"/api/public/complaints/{reference}/attachments");
+            request.Headers.Add("X-Guest-Access-Token", token);
+            return request;
+        }
+
+        using var first = await Upload(GuestUpload(),
+            TestImages.Picture(SkiaSharp.SKEncodedImageFormat.Png), "John Banda passport.PNG");
+        using var second = await Upload(GuestUpload(),
+            TestImages.Picture(SkiaSharp.SKEncodedImageFormat.Jpeg), "Holiday in Ndola.jpeg");
+        Assert.Equal("attachment-1.png", first.RootElement.GetProperty("originalFileName").GetString());
+        Assert.Equal("attachment-2.jpeg", second.RootElement.GetProperty("originalFileName").GetString());
+
+        using var staff = await Upload(
+            AuthorizedRequest(HttpMethod.Post, $"/api/organizations/{_organizationAId}/complaints/{complaintId}/attachments"),
+            Encoding.UTF8.GetBytes("Interview notes"), "staff-notes.txt");
+        Assert.Equal("staff-notes.txt", staff.RootElement.GetProperty("originalFileName").GetString());
+
+        using var storedScope = Factory.Services.CreateScope();
+        var storedDb = storedScope.ServiceProvider.GetRequiredService<ComplaintDbContext>();
+        var names = await storedDb.ComplaintAttachments.Where(a => a.ComplaintId == complaintId)
+            .OrderBy(a => a.Id).Select(a => a.OriginalFileName).ToListAsync();
+        Assert.Equal(["attachment-1.png", "attachment-2.jpeg", "staff-notes.txt"], names);
+
+        var id = first.RootElement.GetProperty("id").GetInt64();
+        using var download = GuestUpload();
+        download.Method = HttpMethod.Get;
+        download.RequestUri = new Uri($"/api/public/complaints/{reference}/attachments/{id}", UriKind.Relative);
+        using var downloaded = await Client.SendAsync(download);
+        Assert.Equal(HttpStatusCode.OK, downloaded.StatusCode);
+        var disposition = downloaded.Content.Headers.ContentDisposition!.ToString();
+        Assert.Contains("attachment-1.png", disposition);
+        Assert.DoesNotContain("Banda", disposition);
+        Assert.DoesNotContain("passport", disposition);
+    }
+
+    [Fact]
     public async Task Anonymous_Retention_Purges_Expired_Content_And_Preserves_Other_Complaints()
     {
         using var scope = Factory.Services.CreateScope();
@@ -5711,11 +5887,9 @@ public sealed class TenantIsolationTests : IClassFixture<SqlServerFixture>, IAsy
     [Fact]
     public async Task Onboarding_WorkflowMigrationAppliesToCleanDatabase()
     {
-        var connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(_sqlServer.Sql.GetConnectionString())
-        {
-            InitialCatalog = $"ComplaintMigrations_{Guid.NewGuid():N}"
-        };
-        var options = new DbContextOptionsBuilder<ComplaintDbContext>().UseSqlServer(connection.ConnectionString).Options;
+        var migrationDatabase = _sqlServer.NewDatabaseName("Migrations");
+        var options = new DbContextOptionsBuilder<ComplaintDbContext>()
+            .UseSqlServer(_sqlServer.ConnectionStringFor(migrationDatabase)).Options;
         await using var db = new ComplaintDbContext(options);
         await db.Database.MigrateAsync();
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
@@ -7670,6 +7844,84 @@ public sealed class TenantIsolationTests : IClassFixture<SqlServerFixture>, IAsy
 
 
     [Fact]
+    public async Task Stored_Photo_Cleanup_Dry_Run_Changes_Nothing_And_Apply_Cleans_Once_And_Updates_Size_And_Hash()
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ComplaintDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<ComplaintManagement.Api.Attachments.IAttachmentStorage>();
+
+        // Files are stored exactly as an older version of the app would have kept them: not cleaned.
+        async Task<ComplaintAttachment> Seed(byte[] content, string contentType, string name)
+        {
+            var clean = TestImages.Picture(contentType == "image/png" ? SkiaSharp.SKEncodedImageFormat.Png : SkiaSharp.SKEncodedImageFormat.Jpeg);
+            await using var source = new MemoryStream(clean);
+            var saved = await storage.SaveAsync(source, name, CancellationToken.None);
+            await storage.ReplaceAsync(saved.StorageKey, content, CancellationToken.None);
+            var row = new ComplaintAttachment
+            {
+                OrganizationId = _organizationAId, ComplaintId = _complaintAId, StorageKey = saved.StorageKey,
+                OriginalFileName = name, ContentType = contentType, SizeBytes = content.LongLength,
+                Sha256Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(content)), Visibility = "Public", CreatedAt = DateTime.UtcNow
+            };
+            db.ComplaintAttachments.Add(row);
+            await db.SaveChangesAsync();
+            return row;
+        }
+
+        var dirtyPng = TestImages.PngWithTextChunk(TestImages.Picture(SkiaSharp.SKEncodedImageFormat.Png));
+        var dirtyJpeg = TestImages.JpegWithMetadata(TestImages.Picture(SkiaSharp.SKEncodedImageFormat.Jpeg), 6);
+        var cleanPng = TestImages.Picture(SkiaSharp.SKEncodedImageFormat.Png);
+        var png = await Seed(dirtyPng, "image/png", "a.png");
+        var jpeg = await Seed(dirtyJpeg, "image/jpeg", "b.jpg");
+        var clean = await Seed(cleanPng, "image/png", "c.png");
+        var tamperedOriginal = await Seed(dirtyPng, "image/png", "d.png");
+        await storage.ReplaceAsync(tamperedOriginal.StorageKey!, TestImages.Picture(SkiaSharp.SKEncodedImageFormat.Png, 8, 8), CancellationToken.None);
+
+        async Task<byte[]> Read(string key)
+        {
+            await using var stream = (await storage.OpenReadAsync(key, CancellationToken.None))!;
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            return buffer.ToArray();
+        }
+
+        var dry = await new ComplaintManagement.Api.Attachments.StoredPhotoCleaner(db, storage)
+            .RunAsync(apply: false, log: null, CancellationToken.None);
+        Assert.False(dry.Applied);
+        Assert.Equal((4, 2, 1, 1), (dry.Scanned, dry.Cleaned, dry.AlreadyClean, dry.ChangedOnDisk));
+        Assert.Equal(dirtyPng, await Read(png.StorageKey!));
+        Assert.Equal(dirtyPng.LongLength, (await db.ComplaintAttachments.AsNoTracking().SingleAsync(a => a.Id == png.Id)).SizeBytes);
+
+        var applied = await new ComplaintManagement.Api.Attachments.StoredPhotoCleaner(db, storage)
+            .RunAsync(apply: true, log: null, CancellationToken.None);
+        Assert.Equal((4, 2, 0), (applied.Scanned, applied.Cleaned, applied.Failed));
+
+        foreach (var (row, original) in new[] { (png, dirtyPng), (jpeg, dirtyJpeg) })
+        {
+            var stored = await db.ComplaintAttachments.AsNoTracking().SingleAsync(a => a.Id == row.Id);
+            var onDisk = await Read(stored.StorageKey!);
+            Assert.False(TestImages.Contains(onDisk, TestImages.Secret));
+            Assert.NotEqual(original, onDisk);
+            Assert.Equal(onDisk.LongLength, stored.SizeBytes);
+            Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(onDisk)), stored.Sha256Hash);
+            Assert.Equal(row.OriginalFileName, stored.OriginalFileName);
+        }
+        Assert.Equal(cleanPng, await Read(clean.StorageKey!));
+
+        // A second run finds nothing to do and leaves every file byte-for-byte as it is.
+        var before = await Read(jpeg.StorageKey!);
+        var again = await new ComplaintManagement.Api.Attachments.StoredPhotoCleaner(db, storage)
+            .RunAsync(apply: true, log: null, CancellationToken.None);
+        Assert.Equal((0, 3, 1), (again.Cleaned, again.AlreadyClean, again.ChangedOnDisk));
+        Assert.Equal(before, await Read(jpeg.StorageKey!));
+
+        // The attachment still downloads through the normal route with the stored hash.
+        using var download = AuthorizedRequest(HttpMethod.Get,
+            $"/api/organizations/{_organizationAId}/complaints/{_complaintAId}/attachments/{png.Id}/download");
+        Assert.Equal(HttpStatusCode.OK, (await Client.SendAsync(download)).StatusCode);
+    }
+
+    [Fact]
     public async Task Attachment_Database_Rejects_Organization_And_Complaint_Tenant_Mismatch()
     {
         using var scope = Factory.Services.CreateScope();
@@ -7705,11 +7957,12 @@ public sealed class TenantIsolationTests : IClassFixture<SqlServerFixture>, IAsy
         var reference = doc.RootElement.GetProperty("reference").GetString()!;
         var token = doc.RootElement.GetProperty("guestAccessToken").GetString()!;
 
+        var uploadedPng = TestImages.PngWithTextChunk(TestImages.Picture(SkiaSharp.SKEncodedImageFormat.Png));
         using var upload = new HttpRequestMessage(HttpMethod.Post, $"/api/public/complaints/{reference}/attachments");
         upload.Headers.Add("X-Guest-Access-Token", token);
         using (var multipart = new MultipartFormDataContent())
         {
-            multipart.Add(new ByteArrayContent(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, 0, 1, 2 }), "file", "photo.png");
+            multipart.Add(new ByteArrayContent(uploadedPng), "file", "photo.png");
             upload.Content = multipart;
             var response = await Client.SendAsync(upload);
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -7721,7 +7974,12 @@ public sealed class TenantIsolationTests : IClassFixture<SqlServerFixture>, IAsy
             var download = await Client.SendAsync(downloadRequest);
             Assert.Equal(HttpStatusCode.OK, download.StatusCode);
             Assert.Equal("image/png", download.Content.Headers.ContentType!.MediaType);
-            Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, 0, 1, 2 }, await download.Content.ReadAsByteArrayAsync());
+            var downloaded = await download.Content.ReadAsByteArrayAsync();
+            Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, downloaded[..8]);
+            Assert.False(TestImages.Contains(downloaded, TestImages.Secret));
+            Assert.Equal(downloaded.LongLength, attachmentDoc.RootElement.GetProperty("sizeBytes").GetInt64());
+            Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(downloaded)),
+                attachmentDoc.RootElement.GetProperty("sha256Hash").GetString());
         }
     }
 
@@ -7752,6 +8010,133 @@ public sealed class TenantIsolationTests : IClassFixture<SqlServerFixture>, IAsy
             complaint.SubmittedByUserId = submitterId;
         await db.SaveChangesAsync();
         return complaint.PublicReference;
+    }
+
+    [Fact]
+    public async Task Registration_Responds_The_Same_For_New_And_Existing_Emails()
+    {
+        const string password = "FreshAccess!2026";
+        const string email = "repeat-recipient@example.invalid";
+        object Body(string value) => new
+        {
+            fullName = "Repeat Recipient", email = value, password, confirmPassword = password
+        };
+
+        using var first = await Client.PostAsJsonAsync("/api/auth/register", Body(email));
+        var firstEmail = _emailService.LastHtmlBody;
+        using var second = await Client.PostAsJsonAsync("/api/auth/register", Body(email));
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(first.StatusCode, second.StatusCode);
+        Assert.Equal(await first.Content.ReadAsStringAsync(), await second.Content.ReadAsStringAsync());
+        Assert.Contains("/verify-email", firstEmail);
+        Assert.DoesNotContain("/verify-email", _emailService.LastHtmlBody);
+        Assert.Contains("already has an account", _emailService.LastHtmlBody);
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ComplaintDbContext>();
+        Assert.Equal(1, await db.Users.CountAsync(u => u.Email == email));
+    }
+
+    [Fact]
+    public async Task Unverified_Account_Is_Not_Revealed_By_A_Wrong_Password()
+    {
+        const string email = "unverified-signin@example.invalid";
+        const string password = "FreshAccess!2026";
+        using var registered = await Client.PostAsJsonAsync("/api/auth/register",
+            new { fullName = "Unverified Person", email, password, confirmPassword = password });
+        Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
+
+        using var wrong = await Client.PostAsJsonAsync("/api/auth/login",
+            new { email, password = "WrongAccess!2026" });
+        using var unknown = await Client.PostAsJsonAsync("/api/auth/login",
+            new { email = "nobody@example.invalid", password = "WrongAccess!2026" });
+        using var right = await Client.PostAsJsonAsync("/api/auth/login", new { email, password });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
+        Assert.Equal(unknown.StatusCode, wrong.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, right.StatusCode);
+    }
+
+    [Fact]
+    public async Task Complaint_List_Is_Paginated()
+    {
+        using var request = AuthorizedRequest(HttpMethod.Get,
+            $"/api/organizations/{_organizationAId}/complaints?page=1&pageSize=1");
+        using var response = await Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True((await response.Content.ReadFromJsonAsync<JsonElement>()).GetArrayLength() <= 1);
+        Assert.True(response.Headers.Contains("X-Total-Count"));
+
+        using var tooLarge = AuthorizedRequest(HttpMethod.Get,
+            $"/api/organizations/{_organizationAId}/complaints?pageSize=101");
+        using var rejected = await Client.SendAsync(tooLarge);
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+    }
+
+    [Fact]
+    public async Task Attachment_Cleanup_Purges_Expired_Files_And_Audits_Purges_And_Skips()
+    {
+        var goodKey = new string('A', 64);
+        var badKey = "invalid-storage-key";
+        long goodId, badId;
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ComplaintDbContext>();
+            ComplaintAttachment Expired(string key, int daysAgo) => new()
+            {
+                OrganizationId = _organizationAId, ComplaintId = _complaintAId, StorageKey = key,
+                OriginalFileName = "old.txt", ContentType = "text/plain; charset=utf-8", SizeBytes = 1,
+                Sha256Hash = new string('0', 64), CreatedAt = DateTime.UtcNow.AddDays(-60),
+                DeletedAt = DateTime.UtcNow.AddDays(-daysAgo)
+            };
+            var good = Expired(goodKey, 45);
+            var bad = Expired(badKey, 40);
+            db.ComplaintAttachments.AddRange(good, bad);
+            await db.SaveChangesAsync();
+            (goodId, badId) = (good.Id, bad.Id);
+        }
+
+        var worker = new ComplaintManagement.Api.Attachments.AttachmentRetentionWorker(
+            Factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ComplaintManagement.Api.Attachments.AttachmentRetentionWorker>.Instance,
+            Microsoft.Extensions.Options.Options.Create(
+                new ComplaintManagement.Api.Attachments.AttachmentStorageOptions { RetentionDays = 30, PurgeIntervalHours = 1 }));
+
+        Assert.Equal((1, 1), await worker.PurgeExpiredAsync(CancellationToken.None));
+
+        using var verify = Factory.Services.CreateScope();
+        var verifyDb = verify.ServiceProvider.GetRequiredService<ComplaintDbContext>();
+        Assert.NotNull((await verifyDb.ComplaintAttachments.AsNoTracking().SingleAsync(a => a.Id == goodId)).PurgedAt);
+        Assert.Null((await verifyDb.ComplaintAttachments.AsNoTracking().SingleAsync(a => a.Id == badId)).PurgedAt);
+        Assert.Single(await verifyDb.OrganizationAuditEvents.Where(e => e.EventType == "ComplaintAttachmentPurged").ToListAsync());
+        Assert.Single(await verifyDb.OrganizationAuditEvents.Where(e => e.EventType == "ComplaintAttachmentPurgeSkipped").ToListAsync());
+    }
+
+    [Fact]
+    public async Task Server_Rejects_Role_Changes_And_Deactivation_Aimed_At_The_Owner()
+    {
+        var administrator = await CreateMemberAsync("OrganizationAdministrator", _organizationAId);
+        int ownerMembershipId;
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ComplaintDbContext>();
+            ownerMembershipId = await db.OrganizationMemberships
+                .Where(m => m.OrganizationId == _organizationAId && m.UserId == _userId)
+                .Select(m => m.Id).SingleAsync();
+        }
+        var path = $"/api/organizations/{_organizationAId}/members/{ownerMembershipId}";
+
+        foreach (var actorId in new[] { _userId, administrator.UserId })
+        {
+            using var change = AuthorizedRequestAs(actorId, HttpMethod.Patch, path + "/role");
+            change.Content = JsonContent.Create(new { role = "ComplaintHandler" });
+            using var changed = await Client.SendAsync(change);
+            Assert.False(changed.IsSuccessStatusCode);
+
+            using var delete = AuthorizedRequestAs(actorId, HttpMethod.Delete, path);
+            using var deleted = await Client.SendAsync(delete);
+            Assert.Equal(HttpStatusCode.Forbidden, deleted.StatusCode);
+        }
     }
 
     private async Task<(int UserId, int MembershipId)> CreateMemberAsync(string role, int organizationId)
@@ -7920,5 +8305,6 @@ public sealed class TenantIsolationTests : IClassFixture<SqlServerFixture>, IAsy
         if (_factory is not null) await _factory.DisposeAsync();
         if (!string.IsNullOrWhiteSpace(_storageRoot) && Directory.Exists(_storageRoot))
             Directory.Delete(_storageRoot, recursive: true);
+        if (_databaseName.Length > 0) await _sqlServer.DropAsync(_databaseName);
     }
 }
