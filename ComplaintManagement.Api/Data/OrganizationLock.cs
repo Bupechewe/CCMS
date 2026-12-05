@@ -8,6 +8,6 @@ internal static class OrganizationLock
     internal static Task<Organization?> LockOrganizationAsync(
         this ComplaintDbContext db, int organizationId, CancellationToken ct) =>
         db.Organizations
-            .FromSqlInterpolated($"SELECT * FROM [Organizations] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {organizationId}")
+            .FromSql($"SELECT * FROM [Organizations] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {organizationId}")
             .SingleOrDefaultAsync(ct);
 }

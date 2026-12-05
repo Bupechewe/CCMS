@@ -257,7 +257,7 @@ public static class ComplaintAttachmentEndpoints
         {
             // Serialize quota checks for a complaint so parallel uploads cannot exceed the configured limits.
             await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
-            var lockedComplaint = await db.Complaints.FromSqlInterpolated(
+            var lockedComplaint = await db.Complaints.FromSql(
                 $"SELECT * FROM [Complaints] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {complaint.Id} AND [OrganizationId] = {complaint.OrganizationId}")
                 .AsNoTracking().SingleOrDefaultAsync(ct);
             if (lockedComplaint is null || lockedComplaint.AnonymousContentPurgedAt != null ||

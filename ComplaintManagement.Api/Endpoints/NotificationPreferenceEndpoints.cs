@@ -99,7 +99,7 @@ public static class NotificationPreferenceEndpoints
                 IsolationLevel.Serializable, ct);
 
         var preference = await db.UserNotificationPreferences
-            .FromSqlInterpolated(
+            .FromSql(
                 $"SELECT * FROM [UserNotificationPreferences] WITH (UPDLOCK, HOLDLOCK) WHERE [OrganizationId] = {organizationId} AND [UserId] = {userId}")
             .SingleOrDefaultAsync(ct);
 

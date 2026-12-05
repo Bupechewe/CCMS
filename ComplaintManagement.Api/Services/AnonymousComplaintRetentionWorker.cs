@@ -65,7 +65,7 @@ internal sealed class AnonymousComplaintRetentionWorker(
         {
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             await db.LockOrganizationAsync(candidate.OrganizationId, ct);
-            var complaint = await db.Complaints.FromSqlInterpolated(
+            var complaint = await db.Complaints.FromSql(
                 $"SELECT * FROM [Complaints] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {candidate.Id} AND [OrganizationId] = {candidate.OrganizationId}")
                 .Where(c => c.IsAnonymous && c.AnonymousContentPurgedAt == null &&
                     c.SubmittedAt.AddDays(c.Organization.AnonymousRetentionDays) <= now)

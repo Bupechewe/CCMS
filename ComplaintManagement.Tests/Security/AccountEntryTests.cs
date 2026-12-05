@@ -1,6 +1,7 @@
 using ComplaintManagement.Api.Models;
 using ComplaintManagement.Api.Security;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -64,7 +65,8 @@ public sealed class AccountEntryTests
         options.Lockout.AllowedForNewUsers = true;
         var manager = new UserManager<User>(new MemoryUserStore(), Options.Create(options),
             new PasswordHasher<User>(), [], [new PasswordValidator<User>()],
-            new UpperInvariantLookupNormalizer(), new IdentityErrorDescriber(), null!,
+            new UpperInvariantLookupNormalizer(), new IdentityErrorDescriber(),
+            new ServiceCollection().AddSingleton(TimeProvider.System).BuildServiceProvider(),
             NullLogger<UserManager<User>>.Instance);
         var user = new User { Id = 1, UserName = "person@example.invalid", Email = "person@example.invalid" };
         Assert.True((await manager.CreateAsync(user, Password)).Succeeded);
