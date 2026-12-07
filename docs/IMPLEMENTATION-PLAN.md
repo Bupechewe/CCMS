@@ -97,7 +97,8 @@ A copy of this plan is kept in the project at docs/IMPLEMENTATION-PLAN.md. Both 
 | 1c. Tests and services | Done | Part 1 (xUnit v3 4.0.4, classic runner) and Part 2 (service layer) are both merged. All four areas moved in one branch with all 229 backend tests passing and CI green. Auth, Account and Health controllers stay as controllers because they are identity-bound. |
 | 2. Design system | Done | Tokens, shared components, bundled Inter font, centred confirmation dialogs, purple and side strips removed, with a guard test. Existing screens use the new tokens and move to the shared components in Phase 3. |
 | 3. Screen redesign | Done | Grouped navigation, account menu and Settings tabs, rebuilt complaint details, phone cards for members and wide tables, form validation with focus, short references with Copy, page titles, and Africa/Lusaka as the configurable default time zone (backend date boundaries included). 229 backend tests, lint, build, 23 Vitest tests and 20 Playwright tests pass. |
-| 4–9 | Not started |  |
+| 4. Animation and feedback | Done | Page transitions with reduced-motion support, skeletons, toasts, busy states, empty states with next actions, error messages by cause with Retry, error boundaries, and server-error and session-expired screens. |
+| 5–9 | Not started |  |
 
 ## Work plan
 
@@ -227,12 +228,12 @@ Gate: after each area, the existing tests pass unchanged, the build is clean, an
 
 ### Phase 4: Animation and feedback
 
-- [ ] Add the approved transitions and reduced-motion behaviour.
-- [ ] Add skeletons for lists, tables, dashboards and reports.
-- [ ] Add busy states and success messages, and prevent double clicks.
-- [ ] Give empty states a suitable next action where the role allows it.
-- [ ] Separate network, access and server errors, with a Retry button where useful.
-- [ ] Add an error boundary, handlers for unhandled errors, and clear not-found, access-denied, server-error and session-expired screens.
+- [x] Add the approved transitions and reduced-motion behaviour.
+- [x] Add skeletons for lists, tables, dashboards and reports.
+- [x] Add busy states and success messages, and prevent double clicks.
+- [x] Give empty states a suitable next action where the role allows it.
+- [x] Separate network, access and server errors, with a Retry button where useful.
+- [x] Add an error boundary, handlers for unhandled errors, and clear not-found, access-denied, server-error and session-expired screens.
 
 **Gate:** transitions are smooth on a phone, and reduced motion works.
 
