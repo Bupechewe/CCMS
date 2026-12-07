@@ -21,6 +21,7 @@ import {
 } from 'react-router'
 import { AuthProvider } from '../stores/auth/AuthContext'
 import { QueryProvider } from './QueryProvider'
+import { ConfirmProvider, useConfirm } from '../components/ui'
 import ProtectedRoute from '../features/auth/ProtectedRoute'
 import { useAuth } from '../stores/auth/useAuth'
 import { OrganizationProvider } from '../stores/organizations/OrganizationProvider'
@@ -90,6 +91,7 @@ function AppShell() {
     selectOrganization,
   } = useActiveOrganization()
   const { signOut } = useAuth()
+  const confirm = useConfirm()
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
   const requestedOrganization = pathname === '/dashboard' || pathname === '/settings/setup'
@@ -137,6 +139,12 @@ function AppShell() {
   }
 
   async function handleSignOut() {
+    const confirmed = await confirm({
+      title: 'Sign out?',
+      message: 'Signing out ends your session on all of your devices, not only this one.',
+      confirmLabel: 'Sign out',
+    })
+    if (!confirmed) return
     setSignOutState('pending')
     try {
       await revokeSessions()
@@ -207,7 +215,7 @@ function AppShell() {
                 value={activeOrganization.id}
                 onChange={(event) => void switchOrganization(Number(event.target.value))}
                 disabled={organizations.length <= 1 || isSwitching}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-70"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-70"
               >
                 {organizations.map((organization) => (
                   <option key={organization.id} value={organization.id}>
@@ -285,7 +293,7 @@ function AppShell() {
                   value={activeOrganization.id}
                   onChange={(event) => void switchOrganization(Number(event.target.value))}
                   disabled={organizations.length <= 1 || isSwitching}
-                  className="max-w-48 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-70"
+                  className="max-w-48 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-70"
                 >
                   {organizations.map((organization) => (
                     <option key={organization.id} value={organization.id}>
@@ -299,7 +307,7 @@ function AppShell() {
               type="button"
               onClick={() => void handleSignOut()}
               disabled={signOutState === 'pending'}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <LogOut size={17} aria-hidden="true" />
               <span className="hidden sm:inline">Sign out</span>
@@ -363,6 +371,7 @@ function AppShell() {
 function App() {
   return (
     <QueryProvider>
+      <ConfirmProvider>
       <AuthProvider>
         <BrowserRouter>
           <Routes>
@@ -393,6 +402,7 @@ function App() {
           </Routes>
         </BrowserRouter>
       </AuthProvider>
+      </ConfirmProvider>
     </QueryProvider>
   )
 }

@@ -48,7 +48,7 @@ export default function ForgotPasswordPage({ verification = false }: { verificat
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-white">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-white">
             <ClipboardList size={28} aria-hidden="true" />
           </div>
           <h1 className="mt-6 text-3xl font-bold text-slate-900">
@@ -73,7 +73,7 @@ export default function ForgotPasswordPage({ verification = false }: { verificat
               </p>
               <Link
                 to="/login"
-                className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-indigo-700 hover:text-indigo-800"
+                className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-link hover:text-link-hover"
               >
                 <ArrowLeft size={16} aria-hidden="true" />
                 Return to sign in
@@ -113,7 +113,7 @@ export default function ForgotPasswordPage({ verification = false }: { verificat
                       placeholder="you@example.com"
                       aria-invalid={Boolean(errors.email)}
                       aria-describedby={errors.email ? 'recovery-email-error' : undefined}
-                      className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                      className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-accent focus:ring-2 focus:ring-ring"
                       {...register('email')}
                     />
                   </div>
@@ -140,7 +140,7 @@ export default function ForgotPasswordPage({ verification = false }: { verificat
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white hover:bg-primary-hover disabled:cursor-wait disabled:opacity-60"
                 >
                   {isSubmitting ? 'Sending request...' : verification ? 'Send verification link' : 'Send reset link'}
                   {!isSubmitting && <ArrowRight size={18} aria-hidden="true" />}
@@ -149,7 +149,7 @@ export default function ForgotPasswordPage({ verification = false }: { verificat
 
               <Link
                 to="/login"
-                className="mt-6 inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-indigo-700"
+                className="mt-6 inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-link-hover"
               >
                 <ArrowLeft size={16} aria-hidden="true" />
                 Back to sign in

@@ -121,7 +121,7 @@ function PublicComplaintForm({ slug }: { slug: string }) {
       <div className="mx-auto max-w-3xl">
         <header className="mb-8 text-center">
           <div className="mb-5"><PublicHomeLink /></div>
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-white"><ClipboardList size={28} aria-hidden="true" /></div>
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-white"><ClipboardList size={28} aria-hidden="true" /></div>
           <h1 className="mt-5 text-3xl font-bold tracking-tight text-slate-900">Submit a complaint</h1>
           <p className="mt-2 text-sm text-slate-600">Submit a complaint to {options.name}. Keep your complaint reference for tracking.</p>
           {options.description && <p className="mt-3 whitespace-pre-line break-words text-sm text-slate-700">{options.description}</p>}
@@ -135,7 +135,7 @@ function PublicComplaintForm({ slug }: { slug: string }) {
         </header>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <div className="mb-6 rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-900">
+          <div className="mb-6 rounded-xl border border-tint-border bg-tint p-4 text-sm text-primary">
             <div className="flex items-start gap-3"><ShieldCheck size={19} className="mt-0.5" aria-hidden="true" /><p>Share only the information the organization needs to investigate your complaint.</p></div>
           </div>
 
@@ -145,7 +145,7 @@ function PublicComplaintForm({ slug }: { slug: string }) {
               const label = choice === 'registered' ? 'Registered account' : choice === 'guest' ? 'Guest' : 'Anonymous'
               return <button key={choice} type="button" aria-pressed={choice === mode} disabled={submitting}
                 onClick={() => setSubmissionMode(choice)}
-                className={`rounded-lg border px-4 py-2 text-sm font-semibold ${choice === mode ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-700'}`}>
+                className={`rounded-lg border px-4 py-2 text-sm font-semibold ${choice === mode ? 'border-accent bg-tint text-link' : 'border-slate-200 text-slate-700'}`}>
                 <Icon size={16} className="mr-2 inline" aria-hidden="true" />{label}
               </button>
             })}

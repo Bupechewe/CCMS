@@ -54,7 +54,7 @@ export default function VerifyEmailPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
       <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-        <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl ${status === 'error' ? 'bg-red-50 text-red-600' : status === 'success' ? 'bg-emerald-50 text-emerald-600' : 'bg-indigo-50 text-indigo-600'}`}>
+        <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl ${status === 'error' ? 'bg-red-50 text-red-600' : status === 'success' ? 'bg-emerald-50 text-emerald-600' : 'bg-tint text-link'}`}>
           {status === 'error' ? <CircleAlert size={28} aria-hidden="true" /> : status === 'success' ? <CircleCheck size={28} aria-hidden="true" /> : <ClipboardList size={28} aria-hidden="true" />}
         </div>
         <h1 className="mt-6 text-2xl font-bold text-slate-900">
@@ -62,12 +62,12 @@ export default function VerifyEmailPage() {
         </h1>
         <p role={status === 'error' ? 'alert' : 'status'} className="mt-3 text-sm leading-6 text-slate-600">{message}</p>
         {status === 'error' && (
-          <Link to="/resend-verification" className="mt-6 block font-semibold text-indigo-700">
+          <Link to="/resend-verification" className="mt-6 block font-semibold text-link">
             Resend verification email
           </Link>
         )}
         {status !== 'pending' && (
-          <Link to="/login" state={{ returnTo }} className="mt-6 inline-flex items-center gap-2 font-semibold text-indigo-700">
+          <Link to="/login" state={{ returnTo }} className="mt-6 inline-flex items-center gap-2 font-semibold text-link">
             Continue to sign in <ArrowRight size={17} aria-hidden="true" />
           </Link>
         )}

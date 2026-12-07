@@ -40,6 +40,8 @@ test('personal account remains available before organization selection and sign-
   await expect(page.getByText('Profile updated.')).toBeVisible()
   expect(user.fullName).toBe('Updated Name')
   await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('dialog')).toContainText('all of your devices')
+  await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/\/login$/)
   expect(revoked).toBe(true)
 })

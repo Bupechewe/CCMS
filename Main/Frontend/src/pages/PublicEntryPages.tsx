@@ -4,7 +4,7 @@ import { Link, Navigate, useNavigate } from 'react-router'
 import { useAuth } from '../stores/auth/useAuth'
 
 export function PublicHomeLink() {
-  return <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-700">
+  return <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold text-link">
     <ClipboardList size={19} aria-hidden="true" /> CCMS home
   </Link>
 }
@@ -14,7 +14,7 @@ export function PublicLandingPage() {
   return <div className="min-h-screen bg-slate-50 text-slate-900">
     <header className="border-b border-slate-200 bg-white">
       <nav aria-label="Account navigation" className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
-        <span className="flex items-center gap-2 font-bold"><ClipboardList size={22} className="text-indigo-700" aria-hidden="true" /> CCMS</span>
+        <span className="flex items-center gap-2 font-bold"><ClipboardList size={22} className="text-link" aria-hidden="true" /> CCMS</span>
         <Link to={isAuthenticated ? '/dashboard' : '/login'} className="workspace-primary">
           {isAuthenticated ? 'Open workspace' : 'Sign in'}<ArrowRight size={16} aria-hidden="true" />
         </Link>
@@ -28,15 +28,15 @@ export function PublicLandingPage() {
         </p>
       </div>
       <div className="grid gap-5 md:grid-cols-2">
-        <section className="rounded-2xl border border-indigo-100 bg-indigo-50 p-6 sm:p-8">
-          <Building2 className="mb-5 text-indigo-700" size={27} aria-hidden="true" />
+        <section className="rounded-2xl border border-tint-border bg-tint p-6 sm:p-8">
+          <Building2 className="mb-5 text-link" size={27} aria-hidden="true" />
           <h2 className="text-2xl font-semibold">For organizations</h2>
           <p className="mt-2 text-slate-700">Set up a complaint portal and invite your team to manage it.</p>
           <Link className="primary-button mt-5" to="/create-organization">Create an organization</Link>
           <Link className="workspace-link mt-5 flex w-fit" to="/accept-invitation"><MailPlus size={17} aria-hidden="true" /> Accept an invitation</Link>
         </section>
         <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-          <MessageSquareText className="mb-5 text-indigo-700" size={27} aria-hidden="true" />
+          <MessageSquareText className="mb-5 text-link" size={27} aria-hidden="true" />
           <h2 className="text-2xl font-semibold">For complainants</h2>
           <p className="mt-2 text-slate-700">Use the link or portal address provided by the organization you want to contact.</p>
           <Link className="primary-button mt-5" to="/submit-complaint">Submit a complaint</Link>

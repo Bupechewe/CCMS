@@ -84,7 +84,7 @@ export default function LoginPage({ embedded = false }: { embedded?: boolean }) 
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <div className="mb-5"><PublicHomeLink /></div>
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-200">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-white shadow-lg shadow-ring">
             <ClipboardList size={28} aria-hidden="true" />
           </div>
           <h1 className="mt-6 text-3xl font-bold tracking-tight text-slate-900">
@@ -130,7 +130,7 @@ export default function LoginPage({ embedded = false }: { embedded?: boolean }) 
                       aria-invalid={Boolean(errors.email)}
                       aria-describedby={errors.email ? 'email-error' : undefined}
                       placeholder="you@example.com"
-                      className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                      className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-accent focus:ring-2 focus:ring-ring"
                       {...register('email')}
                     />
                   </div>
@@ -151,7 +151,7 @@ export default function LoginPage({ embedded = false }: { embedded?: boolean }) 
                     </label>
                     <Link
                       to="/forgot-password"
-                      className="text-xs font-semibold text-indigo-700 hover:text-indigo-800"
+                      className="text-xs font-semibold text-link hover:text-link-hover"
                     >
                       Forgot password?
                     </Link>
@@ -168,7 +168,7 @@ export default function LoginPage({ embedded = false }: { embedded?: boolean }) 
                       autoComplete="current-password"
                       aria-invalid={Boolean(errors.password)}
                       aria-describedby={errors.password ? 'password-error' : undefined}
-                      className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                      className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-accent focus:ring-2 focus:ring-ring"
                       {...register('password')}
                     />
                   </div>
@@ -191,7 +191,7 @@ export default function LoginPage({ embedded = false }: { embedded?: boolean }) 
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-wait disabled:opacity-60"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60"
                 >
                   {isSubmitting ? 'Signing in...' : 'Sign in'}
                   {!isSubmitting && <ArrowRight size={18} aria-hidden="true" />}
@@ -199,13 +199,13 @@ export default function LoginPage({ embedded = false }: { embedded?: boolean }) 
               </form>
 
               <p className="mt-6 text-center text-sm">
-                <Link to="/resend-verification" className="font-semibold text-indigo-700 hover:text-indigo-800">
+                <Link to="/resend-verification" className="font-semibold text-link hover:text-link-hover">
                   Resend verification email
                 </Link>
               </p>
               <p className="mt-3 text-center text-sm text-slate-600">
                 New to CCMS?{' '}
-                <Link to="/register" state={{ returnTo: entryDestination(returnTo) }} className="font-semibold text-indigo-700 hover:text-indigo-800">
+                <Link to="/register" state={{ returnTo: entryDestination(returnTo) }} className="font-semibold text-link hover:text-link-hover">
                   Create an account
                 </Link>
               </p>

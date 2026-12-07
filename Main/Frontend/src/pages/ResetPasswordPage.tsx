@@ -88,7 +88,7 @@ export default function ResetPasswordPage() {
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-white">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-white">
             <ClipboardList size={28} aria-hidden="true" />
           </div>
           <h1 className="mt-6 text-3xl font-bold text-slate-900">
@@ -111,7 +111,7 @@ export default function ResetPasswordPage() {
               </p>
               <Link
                 to="/login"
-                className="mt-6 inline-flex items-center gap-2 font-semibold text-indigo-700"
+                className="mt-6 inline-flex items-center gap-2 font-semibold text-link"
               >
                 Continue to sign in
                 <ArrowRight size={17} aria-hidden="true" />
@@ -127,7 +127,7 @@ export default function ResetPasswordPage() {
               </p>
               <Link
                 to="/forgot-password"
-                className="mt-6 inline-flex items-center gap-2 font-semibold text-indigo-700"
+                className="mt-6 inline-flex items-center gap-2 font-semibold text-link"
               >
                 Request a new reset link
                 <ArrowRight size={17} aria-hidden="true" />
@@ -167,7 +167,7 @@ export default function ResetPasswordPage() {
                       autoComplete="new-password"
                       aria-invalid={Boolean(errors.newPassword)}
                       aria-describedby={errors.newPassword ? 'new-password-error' : undefined}
-                      className="w-full rounded-xl border border-slate-300 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                      className="w-full rounded-xl border border-slate-300 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-ring"
                       {...register('newPassword')}
                     />
                   </div>
@@ -197,7 +197,7 @@ export default function ResetPasswordPage() {
                       autoComplete="new-password"
                       aria-invalid={Boolean(errors.confirmPassword)}
                       aria-describedby={errors.confirmPassword ? 'confirm-new-password-error' : undefined}
-                      className="w-full rounded-xl border border-slate-300 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                      className="w-full rounded-xl border border-slate-300 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-ring"
                       {...register('confirmPassword')}
                     />
                   </div>
@@ -220,7 +220,7 @@ export default function ResetPasswordPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white hover:bg-primary-hover disabled:cursor-wait disabled:opacity-60"
                 >
                   {isSubmitting ? 'Updating password...' : 'Reset password'}
                   {!isSubmitting && <ArrowRight size={18} aria-hidden="true" />}
@@ -229,7 +229,7 @@ export default function ResetPasswordPage() {
 
               <Link
                 to="/login"
-                className="mt-6 inline-flex items-center gap-2 text-sm text-slate-600 hover:text-indigo-700"
+                className="mt-6 inline-flex items-center gap-2 text-sm text-slate-600 hover:text-link-hover"
               >
                 <ArrowLeft size={16} aria-hidden="true" />
                 Back to sign in

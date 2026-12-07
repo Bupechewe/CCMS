@@ -6,6 +6,7 @@ import {
   uploadComplaintAttachment, type AttachmentScope, type ComplaintAttachment,
 } from '../api/complaint-attachments'
 import { WorkspaceError, WorkspacePanel } from './WorkspacePanels'
+import { useConfirm } from './ui'
 
 const fileLimit = 10 * 1024 * 1024
 
@@ -15,6 +16,7 @@ export default function ComplaintAttachments({ scope, canManageInternal = false,
   anonymous?: boolean
   onChanged?: () => void
 }) {
+  const confirm = useConfirm()
   const organizationId = scope.kind === 'staff' ? scope.organizationId : undefined
   const complaintId = scope.kind === 'staff' ? scope.complaintId : undefined
   const reference = scope.kind === 'public' ? scope.reference : undefined
@@ -98,7 +100,8 @@ export default function ComplaintAttachments({ scope, canManageInternal = false,
   }
 
   async function remove(attachment: ComplaintAttachment) {
-    if (target.kind !== 'staff' || !window.confirm(`Delete ${attachment.originalFileName}?`)) return
+    if (target.kind !== 'staff') return
+    if (!await confirm({ title: 'Delete attachment?', message: `${attachment.originalFileName} will be removed from this complaint.`, confirmLabel: 'Delete', destructive: true })) return
     setAction('delete')
     setError(undefined)
     try {

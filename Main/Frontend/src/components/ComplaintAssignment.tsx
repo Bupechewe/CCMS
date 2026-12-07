@@ -66,7 +66,7 @@ export default function ComplaintAssignment({
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="flex items-center gap-2"><UserRound size={18} className="text-indigo-700" aria-hidden="true" /><h2 className="font-semibold text-slate-900">Assignment</h2></div>
+      <div className="flex items-center gap-2"><UserRound size={18} className="text-link" aria-hidden="true" /><h2 className="font-semibold text-slate-900">Assignment</h2></div>
       <p className="mt-2 text-sm text-slate-600">Current assignee: <strong className="text-slate-800">{assignedTo ?? 'Unassigned'}</strong></p>
       {!canManage ? (
         <p className="mt-4 text-sm text-slate-500">This account cannot change complaint assignments.</p>

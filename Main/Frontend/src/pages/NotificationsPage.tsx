@@ -124,7 +124,7 @@ export default function NotificationsPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-indigo-700">{activeOrganization.name}</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Notifications</h1><p className="mt-2 text-sm text-slate-600">{unreadCount == null ? 'Unread status unavailable' : `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}`}</p></div><button type="button" disabled={loading} onClick={() => void load(true)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700"><RefreshCw size={16} aria-hidden="true" />Refresh</button></header>
+      <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-link">{activeOrganization.name}</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Notifications</h1><p className="mt-2 text-sm text-slate-600">{unreadCount == null ? 'Unread status unavailable' : `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}`}</p></div><button type="button" disabled={loading} onClick={() => void load(true)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700"><RefreshCw size={16} aria-hidden="true" />Refresh</button></header>
 
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
 
@@ -142,12 +142,12 @@ export default function NotificationsPage() {
           ) : (
             <ul className="divide-y divide-slate-100">
               {notifications.map((notification) => (
-                <li key={notification.id} className={`py-4 ${notification.readAt ? '' : 'bg-indigo-50/40'}`}>
+                <li key={notification.id} className={`py-4 ${notification.readAt ? '' : 'bg-tint/40'}`}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="font-medium text-slate-800">{notification.eventType}</p>
                       <p className="mt-1 text-xs text-slate-500">{formatDate(notification.createdAt)}</p>
-                      {notification.complaintId && <Link to={`/complaints/${notification.complaintId}`} className="mt-2 inline-flex text-sm font-semibold text-indigo-700">Open complaint</Link>}
+                      {notification.complaintId && <Link to={`/complaints/${notification.complaintId}`} className="mt-2 inline-flex text-sm font-semibold text-link">Open complaint</Link>}
                     </div>
                     <button type="button" disabled={busy || Boolean(notification.readAt)} onClick={() => void markRead(notification)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700"><CheckCheck size={14} aria-hidden="true" />{notification.readAt ? 'Read' : 'Mark read'}</button>
                   </div>

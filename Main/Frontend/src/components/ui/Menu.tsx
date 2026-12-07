@@ -1,0 +1,37 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+
+export interface MenuAction { label: string; onSelect: () => void; icon?: ReactNode }
+
+/** Button that opens a short list of actions. Closes on Escape, outside click or choosing an action. */
+export function Menu({ label, trigger, actions }: { label: string; trigger: ReactNode; actions: MenuAction[] }) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const listId = useId()
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    const onClick = (event: MouseEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false) }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onClick)
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onClick) }
+  }, [open])
+
+  return (
+    <div className="ui-menu" ref={root}>
+      <button type="button" className="ui-button ui-button-secondary" aria-label={label} aria-expanded={open} aria-controls={open ? listId : undefined} onClick={() => setOpen((value) => !value)}>
+        {trigger}
+      </button>
+      {open && (
+        <div id={listId} className="ui-menu-list">
+          {actions.map((action) => (
+            <button key={action.label} type="button" className="ui-menu-item" onClick={() => { setOpen(false); action.onSelect() }}>
+              {action.icon}{action.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
