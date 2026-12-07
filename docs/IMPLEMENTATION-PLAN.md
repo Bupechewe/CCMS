@@ -1,0 +1,327 @@
+# CCMS Implementation Plan
+
+Updated with each phase. Started 2026-11-30.
+
+This plan gives CCMS one light, purple-free design with smooth animation. It also fixes the reviewed problems and adds the missing features, in ten phases (0–9).
+
+## Scope and way of working
+
+- **In scope:** security and bug fixes, interface redesign, animation, backend foundations, notifications, account features, release features and release checks.
+- **Theme:** light only for now. Dark theme is postponed, though colours will be tokens so it can be added later.
+- **Demo first:** key screens are approved as a sample-data demo before the redesign is built. An approved design is built in full.
+- **Start signal:** no project file changes until the owner says "build". The owner makes all Git commits.
+- **Safety:** back up the database and attachment files before any migration or data clean-up. Test it on a restored copy first.
+
+The findings come from reading the code and viewing the frontend with made-up data. The app was not run against its real backend, and its tests have not been run.
+
+## Decisions
+
+All the decisions below were confirmed on 30 November 2026.
+
+| ID | Topic | Decision | Applies from |
+|---|---|---|---|
+| D1 | Footer | No "Built by CrispinIT Labs" footer. | Phase 2 |
+| D2 | Backend layout | Keep Minimal APIs in one project. Split the large `Program.cs` into feature files. | Phase 5 |
+| D3 | Styling | Keep Tailwind and add shared design tokens. | Phase 2 |
+| D4 | Frontend state | No Zustand for now. Use React context and TanStack Query. | Phase 2 |
+| D5 | Live updates | Add SignalR for unread counts, the queue and the open complaint. | Phase 6 |
+| D6 | Animation | CSS and browser View Transitions, with a simple fallback. No new library. | Phase 0 demo |
+| D7 | Sessions | Add a rotating refresh token so a page refresh keeps people signed in. Keep the 30-minute access token and all-device sign-out. | Phase 7 |
+| D8 | Password reset | 6-digit codes lasting 20 minutes, with 5 tries and a 60-second resend wait. Store them as keyed hashes. | Phase 7 |
+| D8 | Passwords and lockout | At least 8 characters, keeping the current character-type mix. Lock for 5 minutes after 5 wrong tries. | Phase 7 |
+| D8 | Limits per minute | Sign-in: 60 per IP and 10 per identifier. Code requests: 10 per IP. Search: 60 per user. Admin-triggered emails: 6. | Phase 7 |
+| D9 | Reset and unlock by admin | A new platform administrator only. A reset only emails a code to the user, so the admin never sees the code or password. Platform admins cannot change user emails. | Phase 7 |
+| D10 | Photo metadata | SkiaSharp, after confirming its licence and photo rotation handling. | Phase 1 |
+| D11 | PDF and Excel | QuestPDF for PDF and ClosedXML for Excel, only if whoever runs CCMS qualifies for QuestPDF's free licence. If not, decide again. | Phase 8 |
+| D12 | Backups | Nightly full backup, keeping 14 daily and 4 weekly copies away from the database machine. | Phase 0 |
+| D13 | Hosting | Serve the frontend and API from one site. The server and provider will be chosen before release. | Phase 5 |
+| D14 | Account deletion | Deactivate at once, allow 30 days to cancel, then anonymize. Respect required record retention. | Phase 8 |
+| D15 | Platform admin scope | Platform management: account support, plus suspending and restoring accounts and organizations, system health and managing platform admins. No access to complaint content. | Phase 7 |
+| D16 | First platform admin | Created at startup from settings when no platform admin exists, in a new or existing database. Password change is forced at first sign-in. | Phase 7 |
+| D17 | Admin account | Separate account that cannot own or join organizations. | Phase 7 |
+| D18 | Lost email access | One-time backup codes, saved in advance, reset the password and set a new verified email. Without a code there is no recovery. | Phase 7 |
+| D19 | Suspended organization | Staff are blocked from it. No new complaints or messages. Complainants can still view tracking. Staff emails and deadline alerts pause. | Phase 7 |
+| D20 | Cleanup in suspension | Scheduled deletion of anonymous complaints and attachments pauses. The terms must say data may be kept longer. | Phase 7 |
+| D21 | Folder structure | A Main folder holds Backend and Frontend. Docs stay at the project root, outside Main. The backend follows the owner's standard: controllers, and Api, Application, Domain and Infrastructure projects with a tests project. | Phase 1b |
+| D22 | .NET version | Upgrade to .NET 11 and EF Core 11 in its own phase before the folder restructure. Use the latest stable SDK and the latest stable package versions that work together. | Phase 1a |
+
+## Design direction
+
+Every screen will use the navy, blue and teal already in CCMS. Indigo and all purple shades are removed.
+
+| Use | Colour |
+|---|---|
+| Primary buttons, headings, page headers | Navy `#173B57`, white text on filled areas |
+| Links | Deep blue `#175B83` |
+| Focus rings, charts, active items | Blue `#2878A8`, light tint `#EAF3F9` |
+| Success | Teal `#25856B`, darker teal for small text |
+| Warning | Amber `#D99A35`, dark amber text |
+| Error and destructive actions | Red `#991B1B` |
+| Page and cards | `#F5F7FA` and white |
+
+Coloured left-edge strips are removed from cards, messages and menus. The thin timeline connector shows event order. It stays.
+
+### Layout
+
+- **Navigation:** group items under Work, My complaints, Insights and Settings. Give each its own icon. Move Account and sign-out to a top-right menu, with a notification bell and unread count beside it.
+- **Page headers:** one navy header style on all signed-in pages. Public and sign-in pages share the same colours and controls.
+- **Complaint details:** status, priority, deadline and assignee at the top. Conversation, files and history sit on the left, actions on the right. Phones stack the summary, actions, then conversation.
+- **Phones:** a Filters button on the queue, two-column dashboard figures and member cards instead of a wide table.
+- **Settings:** one set of tabs for setup, profile, intake and members, priorities, configuration and workflows.
+- **Controls:** input text at least 16 px and touch targets at least 44 px.
+
+### Animation
+
+| Where | Motion | Duration |
+|---|---|---|
+| Page changes | Fade with a short upward movement | 180 ms |
+| Sign-in, account creation and sign-out | Cross-fade | 250 ms |
+| Phone menu | Slide, with the backdrop fading | 220 ms |
+| Dialogs and dropdown menus | Fade with slight scaling | 160 ms |
+| Tabs, filters and expandable areas | Smooth indicator, expand and collapse | 200 ms |
+| Success and error messages | Slide in and fade out | 200 ms |
+| Loading | Skeleton shimmer and busy button labels | While loading |
+| Charts, counts and new items | One short entrance or highlight | Up to 400 ms |
+
+Durations are starting values to tune in the demo. Animation never delays an action. It is switched off for people who ask their device to reduce motion, including on public pages.
+
+## Progress
+
+A copy of this plan is kept in the project at docs/IMPLEMENTATION-PLAN.md. Both are updated together.
+
+| Phase | Status | Notes |
+|---|---|---|
+| 0–1. Baseline and urgent fixes | Done, merged (pull request 1) | Security and privacy fixes, test database switch, photo metadata removal, anonymous file names |
+| 1a. Upgrade to .NET 11 | Done, merged (pull request 2) | Passing on .NET 11 and EF Core 11 |
+| 1b. Folder structure | Done, merged | Main/Backend and Main/Frontend, controllers, four layers, split tests, frontend folders. 229 backend tests, lint, build and 13 Vitest tests pass |
+| 1c. Tests and services | In progress | Part 1 (xUnit v3) first, then Part 2 (services), one branch each |
+| 2–9 | Not started |  |
+
+## Work plan
+
+Phases run in number order, except that urgent fixes can proceed while the demo is being reviewed. Sizes compare effort only; they are not time estimates.
+
+| Phase | Result | Size | Waits for |
+|---|---|---|---|
+| 0. Baseline and demo | Known starting point and approved screens | M | Plan approval |
+| 1. Urgent fixes | Privacy holes and visible bugs closed | M | Baseline, D10 |
+| 1a. Upgrade to .NET 11 | Backend, tests and database packages on .NET 11 and EF Core 11 | M | Phase 1, owner's passing test run on .NET 10 |
+| 1b. Folder structure | Standard layout: Main with Backend and Frontend, controllers, four layers | L | Phase 1a |
+| 1c. Tests and services | xUnit v3, and business rules moved from controllers into Application services | L | Phase 1b merged |
+| 2. Design system | One light, purple-free set of components | M | Phase 1b, approved demo, D1, D3, D4 |
+| 3. Screen redesign | Better desktop and phone layouts | L | Phase 2 |
+| 4. Animation and feedback | Smooth transitions and clear states | M | Phase 3 |
+| 5. Backend foundations | Consistent errors, logging and protection | L | Phase 1, D2, D13 |
+| 6. Notifications | The right people hear about changes | L | Phase 5, D5 |
+| 7. Accounts | Safer recovery, sessions and platform management | L | Phase 5, D7–D9, D15–D20 |
+| 8. Release features | Legal pages, deletion, tour and exports | L | Phase 7, D11, D14 |
+| 9. Release checks | Evidence that CCMS is ready | M | All earlier phases |
+
+New screens from phases 6–8 use the same components and animation, with a short demo before each is built.
+
+### Phase 0: Baseline and demo
+
+- [x] Run the build, lint, backend, Vitest and Playwright tests, and record existing failures. Backend database tests need Docker.
+- [ ] Back up the database and attachment files, and test a restore.
+- [ ] Settle the uncommitted setting: add the connection string to development settings or user secrets before removing it from `appsettings.json`.
+- [x] Check packages against their latest releases, update them, run vulnerability audits and retest.
+- [x] Add continuous integration for build, tests, lint and dependency audits.
+- [ ] Make a sample-data demo for desktop and phone: sign-in, dashboard, queue, complaint details, Settings, public form and animations.
+
+**Gate:** the demo is approved and the baseline is recorded.
+
+### Phase 1: Urgent fixes
+
+- [x] Remove metadata from new photo uploads while keeping the correct orientation.
+- [x] After a backup, clean stored photos and update their saved size and file hash. Also review identifying file names and PDF metadata, especially on anonymous complaints.
+- [x] Make wrong-password sign-ins reveal nothing about unverified accounts.
+- [x] Return the same registration response for new and existing emails.
+- [x] Make a retention value of `0`, or a removed setting, turn its job off. Ship safe defaults, make schedules configurable, and run enabled cleanup at startup.
+- [x] Log each cleanup run and its counts, and audit deletions and skips.
+- [x] Remove the unused unpaged complaint list, or paginate it if something else needs it.
+- [x] Fix icons overlapping typed text.
+- [x] Show the Owner correctly, remove invalid actions, and test that the server rejects them.
+- [x] Preserve all valid destinations after sign-in.
+- [x] Load all public categories and departments, beyond the first 50.
+- [x] Make the phone menu take focus, close with Escape and return focus.
+
+**Gate:** each fix has a test, and all tests pass.
+
+### Phase 1a: Upgrade to .NET 11
+
+.NET 11 was released on 10 November 2026 as a Standard Term Support version, and the owner's rule is to use the latest versions. This phase is its own change, so any break is the upgrade's and not the folder moves'.
+
+- [x] Start only after Phase 1 passes on the owner's machine on .NET 10, with the database backup taken. That passing run is the baseline to compare against.
+- [x] Install the latest stable .NET 11 SDK on the owner's machine, and use the same one in CI.
+- [x] Change the target version of the API and test projects to .NET 11, and update the packages that follow it, including EF Core 11, to their latest stable versions.
+- [x] Check that the test database tooling, the mail library and SkiaSharp all support .NET 11 before relying on them.
+- [x] Fix build errors and warnings the upgrade causes, and read the release notes for changes in behaviour that tests may not catch.
+- [ ] Run the existing migrations against a copy of the database, and confirm that no new migration is needed or that the new one is reviewed.
+- [x] Run the dependency vulnerability audit again.
+
+**Gate:** the build and every test give the same results as the .NET 10 baseline, and startup, sign-in and a complaint round trip work against SQL Server. The owner commits it separately.
+
+### Phase 1b: Folder structure
+
+This follows the owner's standard layout. Each step is a separate change with the build and all tests passing before the next one starts.
+
+- [x] **Step 1, move folders only.** Create `Main/Backend` and `Main/Frontend`, and move the API, tests and web projects into them with `git mv` so history stays. Rename the projects to the standard names, and update the solution, project references, CI paths and scripts. Keep `docs` at the project root, outside `Main`.
+- [x] **Step 2, replace route lists with controllers.** Split the roughly 2,200-line `Program.cs` into controller classes grouped by area, keeping every URL, response and rule the same. `Program.cs` keeps only start-up and the documented middleware order.
+- [x] **Step 3, split the API into four layers.** Api holds controllers, middleware, policies and thin job wrappers. Application holds services, interfaces, DTOs, validators, mappings and exceptions. Domain holds entities only. Infrastructure holds the database context, migrations, email, logging, health checks and the jobs. Check that Application and Domain never reference Infrastructure or the web framework.
+- [x] Split the roughly 8,000-line test file by area, and put the tests in the folders the standard names.
+- [x] Move the frontend into the standard `src` folders: api, app, features, components, pages, hooks, styles and assets.
+- [x] Confirm before removing stray backup, recovery and SQL files. Move the demo PDF out of the API folder.
+
+**Gate:** before and after each step, the build, lint, every test and the browser tests give the same results, and the API's URLs and responses are unchanged. The owner commits each step separately.
+
+### Phase 1c: Test framework and service layer
+
+This follows Phase 1b, which is merged with all 229 backend tests passing. The two parts are separate branches, and each is committed on its own by the owner.
+
+**Part 1, xUnit v3.** The tests use xUnit 2.9.3 today.
+
+Check that xUnit v3 supports .NET 11, and note its current stable version.
+
+Replace the xunit package with xunit.v3, and make the test project an executable.
+
+Move IntegrationTestBase and SqlServerFixture to the ValueTask lifecycle.
+
+Recheck test.runsettings, the CI test step and dotnet test on .NET 11.
+
+Gate: the same 229 tests pass locally and in CI, with no change in what they check.
+
+**Part 2, service layer.** Controllers hold about 5,900 lines and Application services about 530, so most business rules still sit in controller actions. Move them into Application services, one area per branch, in this order:
+
+1. Memberships and ownership, the most database-heavy area. The owner reviews the service design here before the rest are done.
+2. Complaints: create, assign, status and priority.
+3. Attachments, activity, intake and communication.
+4. Reporting and organization configuration.
+
+A controller keeps only HTTP work: it reads the request, calls a service, and maps the returned result to a status code. Services use IApplicationDbContext and return result types, so Application never depends on the web framework. Routes, responses and rules stay unchanged.
+
+Phase 5 builds on these services for consistent errors, validation and idempotency, so this part comes before it.
+
+Gate: after each area, the existing tests pass unchanged, the build is clean, and the owner commits that area separately.
+
+### Phase 2: Design system
+
+- [ ] Define tokens for colour, type, spacing, corners, shadows and motion. Set the app to light only.
+- [ ] Build shared buttons, fields, cards, headers, badges, tabs, menus, messages and centred confirmation dialogs.
+- [ ] Replace every indigo class and hex value, including template assets. Add an automated check against purple returning.
+- [ ] Remove coloured left-edge strips.
+- [ ] Bundle the font with the app, apply the control sizes and fix disabled-button cursors.
+- [ ] Replace browser pop-ups, and confirm sign-out and other sensitive actions. Say that sign-out affects all devices.
+- [ ] Leave out the CrispinIT Labs footer credit.
+
+**Gate:** no purple or side strips remain, and keyboard and contrast checks pass.
+
+### Phase 3: Screen redesign
+
+- [ ] Rebuild navigation, the account menu and Settings tabs.
+- [ ] Redesign complaint details, dashboards and the queue as approved.
+- [ ] Apply the design to public, sign-in, tracking, My complaints, notification, configuration, analytics, report, setup and error screens.
+- [ ] Show members as cards on phones and fit other wide tables to small screens.
+- [ ] Keep submit buttons usable, then show missing fields and focus the first one.
+- [ ] Shorten displayed references and add a Copy button.
+- [ ] Give each page its own browser title.
+- [ ] Use Africa/Lusaka as the configurable default for times and report date ranges, including backend date boundaries.
+
+**Gate:** screens match the approved demo at desktop and 360 px widths. Anything changed is agreed first.
+
+### Phase 4: Animation and feedback
+
+- [ ] Add the approved transitions and reduced-motion behaviour.
+- [ ] Add skeletons for lists, tables, dashboards and reports.
+- [ ] Add busy states and success messages, and prevent double clicks.
+- [ ] Give empty states a suitable next action where the role allows it.
+- [ ] Separate network, access and server errors, with a Retry button where useful.
+- [ ] Add an error boundary, handlers for unhandled errors, and clear not-found, access-denied, server-error and session-expired screens.
+
+**Gate:** transitions are smooth on a phone, and reduced motion works.
+
+### Phase 5: Backend foundations
+
+- [ ] Apply D2, moving one feature at a time with tests passing.
+- [ ] Add rolling Serilog files and request correlation IDs. Never log secrets, and report scrubbed frontend errors.
+- [ ] Use consistent error responses, custom exceptions, FluentValidation and separate mappers. Show error reference IDs on screen.
+- [ ] Make the main health check test the database, and check other dependencies without exposing details.
+- [ ] Add security headers, production HSTS, response compression and database command timeouts. Check compression safety for responses containing secrets.
+- [ ] Configure trusted proxy headers for correct rate limits, and keep encryption keys across redeployments.
+- [ ] Prevent duplicate complaints, messages and uploads when requests are retried.
+- [ ] Audit SLA policy changes, sign-ins, sign-outs and lockouts. Log lockouts as warnings.
+- [ ] Remove confirmed unused own-complaint code.
+- [ ] Complete Swagger summaries, response types and access notes. Check whether both API document packages are needed.
+
+**Gate:** old and new tests pass, and key endpoints are checked in Swagger against SQL Server.
+
+### Phase 6: Notifications
+
+- [ ] Deliver updates to registered complainants who are not organization members, by email and in an account-level inbox.
+- [ ] Open complainant notifications on the tracking page, and staff notifications on the complaint page.
+- [ ] Tell the assigned handler about complainant replies. If unassigned, tell the organization's administrators.
+- [ ] Tell registered complainants about public replies. Internal notes never reach them.
+- [ ] Show a plain-language event name, complaint title and reference, with an unread count.
+- [ ] Configure and test email delivery in a safe test inbox.
+- [ ] Add SignalR, with access checks and refetching of permitted data.
+
+**Gate:** tests show each event reaches only the intended people.
+
+### Phase 7: Accounts and platform management
+
+- [ ] Apply the approved password-reset, password, lockout and rate-limit rules.
+- [ ] Add the approved session design, with token rotation, reuse detection, revocation and request-forgery protection.
+- [ ] At startup, create the first platform admin if none exists. Use a default account in development settings only. A live server reads secrets from outside Git and has no default. Force a password change, never promote an existing user, and log a warning if setup cannot proceed.
+- [ ] Add platform-admin reset and unlock, and an account audit view. A reset emails a code to the user, never to the admin, and does not let admins change user emails. Let users create backup codes in account settings. Show them once, store only hashes, allow one use each and limit attempts. Recovery verifies the new email, ends existing sessions and is audited.
+
+**Platform management**
+
+- [ ] Add a platform admin area where admins can search accounts and organizations.
+- [ ] Suspend and restore accounts. Suspension blocks sign-in and ends existing access.
+- [ ] Suspend and restore organizations. Block staff and new complaints or messages, keep complainant tracking view-only, and pause staff emails, deadline alerts and scheduled deletion. Before restoring, show what is due for deletion at the next cleanup.
+- [ ] Show basic health for the database, email delivery and background jobs.
+- [ ] Add and remove platform admins, using separate accounts with no organization roles. The last active one cannot be removed, suspended or deleted.
+- [ ] Require confirmation and a reason for admin changes. Record who acted, what changed, when and why.
+- [ ] Block platform admin access to complaint content in the API, including admin search, health and audit views.
+
+**Gate:** tests cover recovery, expiry, refresh, revocation and cross-organization access. They also cover suspension, the last-admin rule and the complaint content block.
+
+### Phase 8: Release features
+
+- [ ] Add privacy and terms pages. The organization confirms their wording. State that data may be kept longer during a suspension.
+- [ ] Record terms acceptance and version, and ask again after a change.
+- [ ] Add account deletion as approved. Role holders transfer duties first, and the last platform administrator cannot be removed.
+- [ ] Add a short, replayable first-use checklist for each role, saved on the server.
+- [ ] Confirm QuestPDF eligibility, then add PDF exports with QuestPDF and Excel exports with ClosedXML. Check the licences of the package versions installed. Check permissions, audit every export including CSV, and keep spreadsheet formula protection.
+
+**Gate:** each feature is tested by every affected role.
+
+### Phase 9: Release checks
+
+- [ ] Update the main README, replace the web template README and refresh progress and API documents for the new layout.
+- [ ] Set up and test the backup schedule, restore and recovery steps.
+- [ ] Choose the server and provider, and check database limits and licence costs. Configure production email, health monitoring and job failure alerts.
+- [ ] Run all tests, extending Playwright coverage to the main journeys.
+- [ ] Check 360 px, 200% zoom, keyboard use, accessibility and a real phone.
+- [ ] Run Lighthouse, dependency audits and an OWASP ZAP baseline scan.
+- [ ] Measure common API response times and the first-load size, and load-test if many simultaneous users are expected.
+
+**Gate:** results are recorded, and any remaining gap is accepted in writing.
+
+## Done checks and risks
+
+A phase is done when it builds on the owner's machine, tests pass and its gate is met. Database-related API changes are also checked against SQL Server. Anything not built or tested is listed.
+
+| Risk | How the plan handles it |
+|---|---|
+| Photo clean-up changes stored evidence | Confirm retention duties, back up first, trial on a copy and verify new sizes and hashes. |
+| A migration harms existing data | Back up, rehearse on a restored copy and keep recovery steps ready. |
+| Redesign breaks working journeys | Change shared components first, then screens in small groups. Update tests deliberately and keep their behaviour checks. |
+| Animation feels slow or distracting | Review it in the demo, test a real phone and respect reduced motion. |
+| Notifications expose private information | Check permissions at delivery and display. Keep internal notes and unnecessary complaint details out of messages. |
+| A broad plan grows during delivery | Release in phase order. Discuss new work before adding it. |
+
+### Left out for now
+
+- Dark theme.
+- Usage analytics, Google sign-in, load balancing and a separate content delivery network.
+- Two-factor sign-in. Postponed to later. It remains recommended for platform admins before real use.
