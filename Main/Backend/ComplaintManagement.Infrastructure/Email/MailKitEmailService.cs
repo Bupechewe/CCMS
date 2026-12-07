@@ -1,3 +1,4 @@
+﻿using ComplaintManagement.Application.Configuration;
 using Microsoft.Extensions.Logging;
 using ComplaintManagement.Application.Interfaces;
 using MailKit.Net.Smtp;

@@ -1,5 +1,7 @@
+﻿using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Domain.Entities;
+using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Infrastructure.Email;
 using System.ComponentModel.DataAnnotations;
 using System.IdentityModel.Tokens.Jwt;
@@ -16,17 +18,6 @@ namespace ComplaintManagement.Api.Controllers;
 // Helpers shared by controllers.
 internal static class ControllerHelpers
 {
-    internal static string GenerateComplaintReference() =>
-        "CMP-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
-
-    internal static bool AllowsSubmission(Organization organization, string mode) => mode switch
-    {
-        "registered" => organization.AllowRegisteredSubmissions,
-        "guest" => organization.AllowGuestSubmissions,
-        "anonymous" => organization.AllowAnonymousSubmissions,
-        _ => false
-    };
-
     internal static async Task SendVerificationEmailAsync(
         User user, UserManager<User> userManager, IEmailService emailService, EmailOptions emailOptions, CancellationToken ct,
         string? continueTo = null, string? invitationToken = null)
@@ -69,16 +60,8 @@ internal static class ControllerHelpers
     }
 
     internal static bool TryGetUserId(ClaimsPrincipal principal, out int userId) =>
-        int.TryParse(principal.FindFirstValue(JwtRegisteredClaimNames.Sub), out userId);
+        ServiceHelpers.TryGetUserId(principal, out userId);
 
-    internal static Dictionary<string, string[]> Validate<T>(T request) where T : class
-    {
-        var results = new List<ValidationResult>();
-        Validator.TryValidateObject(request, new ValidationContext(request), results, validateAllProperties: true);
-        return results
-            .SelectMany(r => r.MemberNames.DefaultIfEmpty(string.Empty).Select(member =>
-                (member, message: r.ErrorMessage ?? "Invalid value.")))
-            .GroupBy(x => x.member)
-            .ToDictionary(g => g.Key, g => g.Select(x => x.message).ToArray());
-    }
+    internal static Dictionary<string, string[]> Validate<T>(T request) where T : class =>
+        ServiceHelpers.Validate(request);
 }

@@ -1,7 +1,7 @@
-
+﻿
 using ComplaintManagement.Domain.Entities;
 
-namespace ComplaintManagement.Api.Controllers;
+namespace ComplaintManagement.Application.Common;
 
 public sealed class ComplaintCohortFilters
 {

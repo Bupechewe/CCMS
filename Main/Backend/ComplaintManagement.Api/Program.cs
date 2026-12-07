@@ -1,4 +1,4 @@
-using ComplaintManagement.Infrastructure;
+﻿using ComplaintManagement.Infrastructure;
 using ComplaintManagement.Api.HostedServices;
 using ComplaintManagement.Api.Middleware;
 using ComplaintManagement.Api.Security;
@@ -6,6 +6,8 @@ using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Domain.Entities;
 using ComplaintManagement.Infrastructure.Attachments;
 using ComplaintManagement.Infrastructure.Data;
+using ComplaintManagement.Application;
+using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Infrastructure.Email;
 using System.Net.Mail;
 using System.Threading.RateLimiting;
@@ -19,6 +21,8 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("ComplaintDatabase")
     ?? throw new InvalidOperationException("Database connection string is missing.");
 builder.Services.AddInfrastructure(connectionString);
+builder.Services.AddApplication();
+builder.Services.AddScoped<ICursorProtector, DataProtectionCursorProtector>();
 
 builder.Services
     .AddIdentityCore<User>(options =>

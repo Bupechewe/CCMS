@@ -1,8 +1,9 @@
-using ComplaintManagement.Api.Security;
+﻿using ComplaintManagement.Api.Security;
 using ComplaintManagement.Application.DTOs;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Application.Security;
 using ComplaintManagement.Domain.Entities;
+using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Infrastructure.Email;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;

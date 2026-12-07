@@ -1,4 +1,4 @@
-namespace ComplaintManagement.Infrastructure.Email;
+﻿namespace ComplaintManagement.Application.Configuration;
 
 public class EmailOptions
 {
