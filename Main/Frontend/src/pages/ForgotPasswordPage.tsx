@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { usePageTitle } from '../components/ui/usePageTitle'
 import axios from 'axios'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowLeft, ArrowRight, ClipboardList, Mail } from 'lucide-react'
@@ -14,6 +15,7 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>
 
 export default function ForgotPasswordPage({ verification = false }: { verification?: boolean }) {
+  usePageTitle(verification ? 'Resend verification email' : 'Reset your password')
   const [confirmation, setConfirmation] = useState<string | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
 

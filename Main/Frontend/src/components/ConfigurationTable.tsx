@@ -107,9 +107,9 @@ export default function ConfigurationTable({
           <p className="mt-5 text-sm text-slate-500">No {title.toLowerCase()} configured.</p>
         ) : (
           <div className="mt-5 overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="stack-table w-full text-left text-sm">
               <thead className="text-xs uppercase text-slate-500"><tr><th className="py-3">Name</th><th className="py-3">Code</th><th className="py-3">Status</th><th className="py-3"><span className="sr-only">Actions</span></th></tr></thead>
-              <tbody className="divide-y divide-slate-100">{items.map((item) => <tr key={item.id}><td className="py-3 font-medium text-slate-800">{item.name}</td><td className="py-3 text-slate-600">{item.code}</td><td className="py-3"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${item.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{item.isActive ? 'Active' : 'Inactive'}</span></td><td className="py-3 text-right"><button type="button" onClick={() => edit(item)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">Edit</button></td></tr>)}</tbody>
+              <tbody className="divide-y divide-slate-100">{items.map((item) => <tr key={item.id}><td data-label="Name" className="py-3 font-medium text-slate-800">{item.name}</td><td data-label="Code" className="py-3 text-slate-600">{item.code}</td><td data-label="Status" className="py-3"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${item.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{item.isActive ? 'Active' : 'Inactive'}</span></td><td data-label="Actions" className="py-3 text-right"><button type="button" onClick={() => edit(item)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">Edit</button></td></tr>)}</tbody>
             </table>
           </div>
         )}

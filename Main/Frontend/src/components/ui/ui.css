@@ -43,3 +43,16 @@
 .ui-dialog h2 { margin: 0; font-size: 1.125rem; color: var(--color-primary); font-weight: 700; }
 .ui-dialog p { margin: .625rem 0 0; font-size: .875rem; color: var(--color-muted); }
 .ui-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .625rem; margin-top: 1.25rem; }
+
+.ui-reference { display: inline-flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.ui-reference code { font: 700 .875rem ui-monospace, SFMono-Regular, Menlo, monospace; color: inherit; overflow-wrap: anywhere; }
+.ui-reference-copy { min-height: 2rem; display: inline-flex; align-items: center; gap: .25rem; padding: 0 .5rem; border: 1px solid currentColor; border-radius: .5rem; background: transparent; color: inherit; font: 600 .75rem var(--font-sans); cursor: pointer; opacity: .9; }
+.ui-reference-copy:hover { opacity: 1; background: rgb(255 255 255 / .12); }
+.ui-reference-copy:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+.ui-tablinks { overflow-x: auto; background: #fff; border: 1px solid var(--color-line); border-radius: var(--radius-card); }
+.ui-tablinks .ui-tab { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; min-width: 7.5rem; }
+.ui-tablinks .ui-tab-indicator { bottom: 0; }
+.ui-tablinks .ui-tab[aria-current="page"] { background: var(--color-tint); }
+@media (max-width: 40rem) { .ui-tablinks { display: grid; grid-auto-flow: column; grid-auto-columns: max-content; } .ui-tablinks .ui-tab-indicator { display: none; } .ui-tablinks .ui-tab[aria-current="page"] { box-shadow: inset 0 -3px 0 var(--color-accent); } }
+
+.ui-menu-heading { padding: .5rem .75rem; border-bottom: 1px solid var(--color-line); margin-bottom: .25rem; }

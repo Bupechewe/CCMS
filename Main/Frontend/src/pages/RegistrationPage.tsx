@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { usePageTitle } from '../components/ui/usePageTitle'
 import axios from 'axios'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowLeft, ArrowRight, ClipboardList, LockKeyhole, Mail, UserRound } from 'lucide-react'
@@ -51,6 +52,7 @@ function getRegistrationError(error: unknown): string {
 }
 
 export default function RegistrationPage() {
+  usePageTitle('Create an account')
   const { isAuthenticated } = useAuth()
   const location = useLocation()
   const returnTo = entryDestination((location.state as { returnTo?: unknown } | null)?.returnTo)

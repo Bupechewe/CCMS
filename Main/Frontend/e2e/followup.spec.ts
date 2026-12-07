@@ -93,6 +93,7 @@ test('staff see internal activity and service deadlines in complaint detail', as
   await page.getByLabel('Email address').fill('staff@example.invalid')
   await page.getByLabel('Password', { exact: true }).fill('test-password')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('tab', { name: 'History' }).click()
   await expect(page.getByRole('heading', { name: 'Case activity' })).toBeVisible()
   await expect(page.getByText('Staff only', { exact: true })).toBeVisible()
   await expect(page.getByText('Unassigned → Assigned handler')).toBeVisible()

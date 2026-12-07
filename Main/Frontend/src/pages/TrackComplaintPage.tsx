@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { usePageTitle } from '../components/ui/usePageTitle'
 import { Link, useNavigate } from 'react-router'
 import { PublicHomeLink } from './PublicEntryPages'
 
 export default function TrackComplaintPage() {
+  usePageTitle('Track a complaint')
   const [reference, setReference] = useState('')
   const navigate = useNavigate()
 

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 export interface MenuAction { label: string; onSelect: () => void; icon?: ReactNode }
 
 /** Button that opens a short list of actions. Closes on Escape, outside click or choosing an action. */
-export function Menu({ label, trigger, actions }: { label: string; trigger: ReactNode; actions: MenuAction[] }) {
+export function Menu({ label, trigger, actions, heading }: { label: string; trigger: ReactNode; actions: MenuAction[]; heading?: ReactNode }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const listId = useId()
@@ -25,6 +25,7 @@ export function Menu({ label, trigger, actions }: { label: string; trigger: Reac
       </button>
       {open && (
         <div id={listId} className="ui-menu-list">
+          {heading && <div className="ui-menu-heading">{heading}</div>}
           {actions.map((action) => (
             <button key={action.label} type="button" className="ui-menu-item" onClick={() => { setOpen(false); action.onSelect() }}>
               {action.icon}{action.label}

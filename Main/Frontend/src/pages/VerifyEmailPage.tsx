@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { usePageTitle } from '../components/ui/usePageTitle'
 import axios from 'axios'
 import { ArrowRight, ClipboardList, CircleCheck, CircleAlert } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
@@ -6,6 +7,7 @@ import { confirmEmail } from '../api/auth'
 import { entryDestination, registrationDestination, rememberInvitation, rememberRegistrationDestination } from '../features/auth/entry-continuation'
 
 export default function VerifyEmailPage() {
+  usePageTitle('Verify your email')
   const [searchParams] = useSearchParams()
   const userId = searchParams.get('userId')
   const token = searchParams.get('token')

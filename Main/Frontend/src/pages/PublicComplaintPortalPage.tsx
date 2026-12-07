@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { usePageTitle } from '../components/ui/usePageTitle'
 import axios from 'axios'
 import { ArrowRight, ClipboardList, Mail, ShieldCheck, UserRound } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -21,6 +22,7 @@ export default function PublicComplaintPortalPage() {
 }
 
 function PublicComplaintForm({ slug }: { slug: string }) {
+  usePageTitle('Submit a complaint')
   const navigate = useNavigate()
   const { isAuthenticated } = useAuth()
   const [options, setOptions] = useState<PublicSubmissionOptions | null>(null)
@@ -36,6 +38,7 @@ function PublicComplaintForm({ slug }: { slug: string }) {
   const [guestName, setGuestName] = useState('')
   const [guestEmail, setGuestEmail] = useState('')
   const [submissionMode, setSubmissionMode] = useState<SubmissionMode | null>(null)
+  const [attempted, setAttempted] = useState(false)
   const enabled: SubmissionMode[] = []
   if (isAuthenticated && options?.allowRegisteredSubmissions) enabled.push('registered')
   if (options?.allowGuestSubmissions) enabled.push('guest')
@@ -112,9 +115,25 @@ function PublicComplaintForm({ slug }: { slug: string }) {
     return <main className="mx-auto max-w-3xl px-4 py-10"><p role="status">Loading complaint portal...</p></main>
   }
 
-  const valid = mode && (!isRegistered || isAuthenticated) && subject.trim().length > 0 && subject.trim().length <= 200
-    && description.trim().length > 0 && description.trim().length <= 5000
-    && (mode !== 'guest' || (guestName.trim().length > 0 && guestName.trim().length <= 200 && /^[^@]+@[^@]+\.[^@]+$/.test(guestEmail.trim())))
+  const canSubmit = Boolean(mode) && (!isRegistered || isAuthenticated)
+  // Missing or invalid fields, in page order. Shown after the first submit attempt; the first one gets focus.
+  const errors: Array<[id: string, message: string]> = []
+  if (mode === 'guest') {
+    if (!guestName.trim()) errors.push(['guest-name', 'Enter your name.'])
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(guestEmail.trim())) errors.push(['guest-email', 'Enter a valid email address.'])
+  }
+  if (!subject.trim()) errors.push(['subject', 'Enter a subject.'])
+  if (!description.trim()) errors.push(['description', 'Describe what happened.'])
+  const errorFor = (id: string) => attempted ? errors.find(([field]) => field === id)?.[1] : undefined
+
+  function trySubmit() {
+    if (errors.length > 0) {
+      setAttempted(true)
+      document.getElementById(errors[0][0])?.focus()
+      return
+    }
+    void submit()
+  }
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-10 sm:px-6">
@@ -160,8 +179,8 @@ function PublicComplaintForm({ slug }: { slug: string }) {
           {mode === 'guest' && (
             <div className="mb-6 grid gap-4 sm:grid-cols-2">
               <p className="text-sm text-slate-600 sm:col-span-2">The organization receives your name and email to investigate and contact you. Save your reference and tracking credential to return to the complaint.</p>
-              <div><label htmlFor="guest-name" className="mb-2 block text-sm font-medium text-slate-700">Your name</label><input id="guest-name" value={guestName} onChange={(event) => setGuestName(event.target.value)} autoComplete="name" maxLength={200} className="form-input" /></div>
-              <div><label htmlFor="guest-email" className="mb-2 block text-sm font-medium text-slate-700">Email address</label><input id="guest-email" type="email" value={guestEmail} onChange={(event) => setGuestEmail(event.target.value)} autoComplete="email" maxLength={320} className="form-input" /></div>
+              <div><label htmlFor="guest-name" className="mb-2 block text-sm font-medium text-slate-700">Your name</label><input id="guest-name" value={guestName} onChange={(event) => setGuestName(event.target.value)} autoComplete="name" maxLength={200} className="form-input" aria-invalid={errorFor('guest-name') ? true : undefined} aria-describedby={errorFor('guest-name') ? 'guest-name-error' : undefined} />{errorFor('guest-name') && <p id="guest-name-error" role="alert" className="field-error">{errorFor('guest-name')}</p>}</div>
+              <div><label htmlFor="guest-email" className="mb-2 block text-sm font-medium text-slate-700">Email address</label><input id="guest-email" type="email" value={guestEmail} onChange={(event) => setGuestEmail(event.target.value)} autoComplete="email" maxLength={320} className="form-input" aria-invalid={errorFor('guest-email') ? true : undefined} aria-describedby={errorFor('guest-email') ? 'guest-email-error' : undefined} />{errorFor('guest-email') && <p id="guest-email-error" role="alert" className="field-error">{errorFor('guest-email')}</p>}</div>
             </div>
           )}
 
@@ -173,8 +192,8 @@ function PublicComplaintForm({ slug }: { slug: string }) {
           )}
 
           <div className="grid gap-5">
-            <div><label htmlFor="subject" className="mb-2 block text-sm font-medium text-slate-700">Subject</label><input id="subject" value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={200} className="form-input" /><p className="mt-1 text-xs text-slate-500">{subject.length}/200 characters</p></div>
-            <div><label htmlFor="description" className="mb-2 block text-sm font-medium text-slate-700">Description</label><textarea id="description" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={5000} className="form-input min-h-36" /><p className="mt-1 text-xs text-slate-500">{description.length}/5000 characters</p></div>
+            <div><label htmlFor="subject" className="mb-2 block text-sm font-medium text-slate-700">Subject</label><input id="subject" value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={200} className="form-input" aria-invalid={errorFor('subject') ? true : undefined} aria-describedby={errorFor('subject') ? 'subject-error' : undefined} />{errorFor('subject') && <p id="subject-error" role="alert" className="field-error">{errorFor('subject')}</p>}<p className="mt-1 text-xs text-slate-500">{subject.length}/200 characters</p></div>
+            <div><label htmlFor="description" className="mb-2 block text-sm font-medium text-slate-700">Description</label><textarea id="description" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={5000} className="form-input min-h-36" aria-invalid={errorFor('description') ? true : undefined} aria-describedby={errorFor('description') ? 'description-error' : undefined} />{errorFor('description') && <p id="description-error" role="alert" className="field-error">{errorFor('description')}</p>}<p className="mt-1 text-xs text-slate-500">{description.length}/5000 characters</p></div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div><label htmlFor="category" className="mb-2 block text-sm font-medium text-slate-700">Category</label><select id="category" value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className="form-input"><option value="">Not specified</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
               <div><label htmlFor="department" className="mb-2 block text-sm font-medium text-slate-700">Department</label><select id="department" value={departmentId} onChange={(event) => setDepartmentId(event.target.value)} className="form-input"><option value="">Not specified</option>{departments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
@@ -182,7 +201,7 @@ function PublicComplaintForm({ slug }: { slug: string }) {
           </div>
 
           {serverError && <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{serverError}</div>}
-          <button type="button" onClick={() => void submit()} disabled={!valid || submitting} className="primary-button mt-6 w-full sm:w-auto">{submitting ? 'Submitting...' : 'Submit complaint'} {!submitting && <ArrowRight size={17} aria-hidden="true" />}</button>
+          <button type="button" onClick={trySubmit} disabled={!canSubmit || submitting} className="primary-button mt-6 w-full sm:w-auto">{submitting ? 'Submitting...' : 'Submit complaint'} {!submitting && <ArrowRight size={17} aria-hidden="true" />}</button>
         </section>
       </div>
     </main>

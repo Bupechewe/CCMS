@@ -189,6 +189,7 @@ builder.Services.AddOptions<EmailOptions>()
     .ValidateOnStart();
 builder.Services.Configure<AttachmentStorageOptions>(builder.Configuration.GetSection("AttachmentStorage"));
 builder.Services.Configure<AnonymousRetentionOptions>(builder.Configuration.GetSection("AnonymousRetention"));
+builder.Services.Configure<ReportingOptions>(builder.Configuration.GetSection("Reporting"));
 builder.Services.AddHostedService<AttachmentRetentionWorker>();
 builder.Services.AddHostedService<AnonymousComplaintRetentionWorker>();
 builder.Services.AddHostedService<ComplaintManagement.Api.HostedServices.NotificationDeliveryWorker>();

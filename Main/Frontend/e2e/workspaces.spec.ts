@@ -100,7 +100,7 @@ test('dashboards and queue links follow the active role and discard a late organ
   await expect(page.getByRole('heading', { name: 'Organization overview' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Resolution performance' })).toBeVisible()
   await page.getByText('View daily counts').click()
-  await expect(page.getByRole('columnheader', { name: 'Date (UTC)' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Date (Lusaka time)' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Campus SLA case' })).toBeVisible()
   await page.getByRole('button', { name: 'Refresh', exact: true }).click()
   await expect.poll(() => ownerRequests).toBeGreaterThan(1)

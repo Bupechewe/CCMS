@@ -13,11 +13,13 @@ import {
 } from '../api/notifications'
 import { useActiveOrganization } from '../stores/organizations/useActiveOrganization'
 
+import { DEFAULT_TIME_ZONE } from '../config/timeZone'
+
 function formatDate(value: string): string {
   const date = new Date(value)
   return Number.isNaN(date.getTime())
     ? 'Unavailable'
-    : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+    : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: DEFAULT_TIME_ZONE }).format(date)
 }
 
 export default function NotificationsPage() {

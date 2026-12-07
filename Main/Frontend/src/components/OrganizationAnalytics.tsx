@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { timeZoneLabel, zoneDate } from '../config/timeZone'
 import { Download, RefreshCw } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { priorityLabel, type PriorityOption } from '../api/organization-profile'
@@ -16,11 +17,6 @@ const dimensions = [
   ['handlerId', 'Handler', 'handlers', 'Unassigned'],
 ] as const
 
-function utcDate(daysBack = 0) {
-  const date = new Date()
-  date.setUTCDate(date.getUTCDate() - daysBack)
-  return date.toISOString().slice(0, 10)
-}
 
 function reportError(error: unknown) {
   if (axios.isAxiosError<{ message?: string }>(error)) {
@@ -47,7 +43,7 @@ export function OrganizationAnalytics({ organizationId, organizationName, mode }
   const { data: priorities } = usePriorityOptions(organizationId)
   const data = report.isError ? undefined : report.data
 
-  const dateRange = { from: data?.from ?? filters.from ?? utcDate(29), to: data?.to ?? filters.to ?? utcDate() }
+  const dateRange = { from: data?.from ?? filters.from ?? zoneDate(29), to: data?.to ?? filters.to ?? zoneDate() }
   const cohort = { ...filters, ...dateRange }
   const selectedDimensions = filterChoices(options.data, priorities)
   const filtersInEffect = selectedDimensions.flatMap(({ key, label, choices }) => {
@@ -72,8 +68,8 @@ export function OrganizationAnalytics({ organizationId, organizationName, mode }
           }
           setParams(values)
         }}>
-          <label>From (UTC)<input type="date" name="from" className="form-input" required defaultValue={dateRange.from} /></label>
-          <label>To (UTC)<input type="date" name="to" className="form-input" required defaultValue={dateRange.to} /></label>
+          <label>From ({timeZoneLabel()})<input type="date" name="from" className="form-input" required defaultValue={dateRange.from} /></label>
+          <label>To ({timeZoneLabel()})<input type="date" name="to" className="form-input" required defaultValue={dateRange.to} /></label>
           {selectedDimensions.map(({ key, label, choices }) => (
             <div key={key} className="workspace-field">
               <label htmlFor={`report-filter-${key}`}>{label}</label>
@@ -101,7 +97,7 @@ export function OrganizationAnalytics({ organizationId, organizationName, mode }
         {options.isError && <WorkspaceError message="Some filter choices are unavailable." onRetry={() => void options.refetch()} />}
         {report.isError && <WorkspaceError message={reportError(report.error)} onRetry={() => void report.refetch()} />}
         {report.isPending && <p className="workspace-empty" role="status">Loading reporting data…</p>}
-        {data && <p className="workspace-meta">Submitted {data.from} to {data.to} (UTC). Status, assignment and classification reflect the records at report time{data.asOf ? ` (${formatWorkspaceDate(data.asOf, true)})` : ''}.</p>}
+        {data && <p className="workspace-meta">Submitted {data.from} to {data.to} ({timeZoneLabel(data.timeZone)}). Status, assignment and classification reflect the records at report time{data.asOf ? ` (${formatWorkspaceDate(data.asOf, true)})` : ''}.</p>}
       </WorkspacePanel>
 
       {data && (

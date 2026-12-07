@@ -30,10 +30,14 @@ namespace ComplaintManagement.Tests;
 [Collection(SqlServerCollection.Name)]
 public sealed class ReportingTests(SqlServerFixture sqlServer) : IntegrationTestBase(sqlServer)
 {
+    // Reports count days in the reporting zone (Africa/Lusaka, UTC+2, no DST).
+    private static DateOnly ReportingToday() =>
+        DateOnly.FromDateTime(DateTime.UtcNow.AddHours(2));
+
     [Fact]
     public async Task BE13_Reporting_SlaPerformance_Enforces_Cohort_And_Tenant()
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = ReportingToday();
         var now = DateTime.UtcNow;
 
         using (var scope = Factory.Services.CreateScope())
@@ -296,7 +300,7 @@ public sealed class ReportingTests(SqlServerFixture sqlServer) : IntegrationTest
             await db.SaveChangesAsync();
         }
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = ReportingToday();
         var from = today.AddDays(-2).ToString("yyyy-MM-dd");
         var to = today.ToString("yyyy-MM-dd");
 
@@ -347,7 +351,7 @@ public sealed class ReportingTests(SqlServerFixture sqlServer) : IntegrationTest
     [Fact]
     public async Task BE12_Reporting_Summary_Aggregates_Tenant_Complaints()
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = ReportingToday();
         int categoryId;
         int departmentId;
 
@@ -582,7 +586,7 @@ public sealed class ReportingTests(SqlServerFixture sqlServer) : IntegrationTest
         }
 
         var day = DateOnly.FromDateTime(submittedAt);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = day.AddDays(1);
 
         using var request = AuthorizedRequest(
             HttpMethod.Get,
@@ -678,7 +682,7 @@ public sealed class ReportingTests(SqlServerFixture sqlServer) : IntegrationTest
                 anonymous.StatusCode);
         }
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = ReportingToday();
         var start = today.ToString("yyyy-MM-dd");
         var before = today.AddDays(-1).ToString("yyyy-MM-dd");
 
