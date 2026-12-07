@@ -114,17 +114,17 @@ public sealed class SqlServerFixture : IAsyncLifetime
         await command.ExecuteNonQueryAsync();
     }
 
-    public Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
-        if (_external is not null) return Task.CompletedTask;
+        if (_external is not null) return;
 
         _container = new MsSqlBuilder("ccms-sqlserver-test:2022-stable")
             .WithPassword("Test_only_Password!2026")
             .Build();
-        return _container.StartAsync();
+        await _container.StartAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_container is not null)
         {
