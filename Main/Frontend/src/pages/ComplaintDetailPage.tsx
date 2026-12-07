@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ReferenceCode, Tabs, usePageTitle } from '../components/ui'
+import { ReferenceCode, Skeleton, Tabs, useToast, usePageTitle } from '../components/ui'
 import { useQueryClient } from '@tanstack/react-query'
 import axios from 'axios'
 import {
@@ -68,6 +68,7 @@ function ComplaintDetail({ complaintId }: { complaintId: number }) {
   const updatePriority = useUpdateComplaintPriority(validId ? complaintId : 0)
   const updateStatus = useUpdateComplaintStatus(validId ? complaintId : 0)
 
+  const toast = useToast()
   const [messageBody, setMessageBody] = useState('')
   const [messageType, setMessageType] = useState<MessageType>('PublicReply')
   const [priority, setPriority] = useState('')
@@ -82,7 +83,7 @@ function ComplaintDetail({ complaintId }: { complaintId: number }) {
     return <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-red-700">Invalid complaint identifier.</div>
   }
 
-  if (detail.isPending) return <div role="status" className="text-sm text-slate-600">Loading complaint details...</div>
+  if (detail.isPending) return <Skeleton label="Loading complaint details..." rows={6} />
 
   if (detail.isError) {
     return (
@@ -115,7 +116,7 @@ function ComplaintDetail({ complaintId }: { complaintId: number }) {
     if (!messageBody.trim() || !selectedMessageType) return
     createMessage.mutate(
       { body: messageBody.trim(), messageType: selectedMessageType },
-      { onSuccess: () => setMessageBody('') },
+      { onSuccess: () => { setMessageBody(''); toast.success('Message sent.') } },
     )
   }
 
@@ -127,6 +128,7 @@ function ComplaintDetail({ complaintId }: { complaintId: number }) {
         onSuccess: () => {
           setPriority('')
           setPriorityReason('')
+          toast.success('Priority updated.')
         },
         onError: () => void priorityOptions.refetch(),
       },
@@ -143,6 +145,7 @@ function ComplaintDetail({ complaintId }: { complaintId: number }) {
       onSuccess: () => {
         setTargetStateId('')
         setStatusReason('')
+        toast.success('Action applied.')
         setResolutionSummary('')
       },
     })
@@ -189,7 +192,7 @@ function ComplaintDetail({ complaintId }: { complaintId: number }) {
 
           {currentTab === 'conversation' && <div role="tabpanel" aria-label="Conversation" className="detail-panel">
             <h2 className="sr-only">Communication</h2>
-            {messages.isPending ? <p role="status" className="workspace-meta">Loading messages...</p> : messages.isError ? <p role="alert" className="workspace-error">Unable to load communication.</p> : messages.data.length === 0 ? <p className="workspace-empty">No communication recorded.</p> : (
+            {messages.isPending ? <Skeleton label="Loading messages..." rows={3} /> : messages.isError ? <p role="alert" className="workspace-error">Unable to load communication.</p> : messages.data.length === 0 ? <p className="workspace-empty">No communication recorded.</p> : (
               <ol className="detail-messages">{messages.data.map((message) => (
                 <li key={message.id} className={message.messageType === 'InternalNote' ? 'detail-message detail-message-internal' : 'detail-message'}>
                   <div className="detail-message-head"><strong>{message.author ?? 'Guest or complainant'}</strong><span>{message.messageType === 'InternalNote' ? 'Internal note · staff only' : message.messageType === 'PublicReply' ? 'Public reply' : 'Complainant response'} · {formatDate(message.createdAt)}</span></div>

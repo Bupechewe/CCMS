@@ -47,7 +47,7 @@ function OrganizationProfileEditor({ organization }: { organization: Organizatio
         <Link to="/settings/setup" className="workspace-header-secondary">Organization setup</Link>
       </DashboardHeader>
       <WorkspacePanel title="Public identity">
-        {profile.isError ? <WorkspaceError message="Unable to load the organization profile." onRetry={() => void profile.refetch()} />
+        {profile.isError ? <WorkspaceError message="Unable to load the organization profile." onRetry={() => void profile.refetch()} error={profile.error} />
           : !values ? <p role="status" className="workspace-empty">Loading organization profile…</p>
             : <form onSubmit={(event) => {
                 event.preventDefault()

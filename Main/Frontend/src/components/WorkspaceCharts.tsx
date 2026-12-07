@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { EmptyState } from './ui/EmptyState'
 import { timeZoneLabel } from '../config/timeZone'
 import { Link } from 'react-router'
 
@@ -54,7 +55,7 @@ export function SubmissionTrend({ days }: { days: Array<{ date: string; count: n
   }, [days, max])
 
   if (days.length === 0 || days.every((day) => day.count === 0)) {
-    return <p className="workspace-empty">No complaints were submitted in this period.</p>
+    return <EmptyState title="No complaints were submitted in this period" />
   }
 
   return (
@@ -84,7 +85,7 @@ export function SubmissionTrend({ days }: { days: Array<{ date: string; count: n
 export function Distribution({ items }: {
   items: Array<{ id: string; label: string; count: number; to: string }>
 }) {
-  if (items.length === 0) return <p className="workspace-empty">No complaints match this view.</p>
+  if (items.length === 0) return <EmptyState title="No complaints match this view" />
   const highest = Math.max(1, ...items.map((item) => item.count))
   return (
     <ul className="workspace-distribution">

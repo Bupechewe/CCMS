@@ -1,3 +1,4 @@
+import { Skeleton } from './ui'
 import { useState } from 'react'
 import axios from 'axios'
 import { Save } from 'lucide-react'
@@ -102,7 +103,7 @@ export default function ConfigurationTable({
         </div>
 
         {loading ? (
-          <p role="status" className="mt-5 text-sm text-slate-500">Loading {title.toLowerCase()}...</p>
+          <Skeleton label={`Loading ${title.toLowerCase()}...`} variant="table" rows={4} />
         ) : items.length === 0 ? (
           <p className="mt-5 text-sm text-slate-500">No {title.toLowerCase()} configured.</p>
         ) : (

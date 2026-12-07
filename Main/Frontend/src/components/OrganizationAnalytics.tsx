@@ -1,3 +1,4 @@
+import { Skeleton } from './ui'
 import axios from 'axios'
 import { timeZoneLabel, zoneDate } from '../config/timeZone'
 import { Download, RefreshCw } from 'lucide-react'
@@ -94,9 +95,9 @@ export function OrganizationAnalytics({ organizationId, organizationName, mode }
             </button>}
           </div>
         </form>
-        {options.isError && <WorkspaceError message="Some filter choices are unavailable." onRetry={() => void options.refetch()} />}
-        {report.isError && <WorkspaceError message={reportError(report.error)} onRetry={() => void report.refetch()} />}
-        {report.isPending && <p className="workspace-empty" role="status">Loading reporting data…</p>}
+        {options.isError && <WorkspaceError message="Some filter choices are unavailable." onRetry={() => void options.refetch()} error={options.error} />}
+        {report.isError && <WorkspaceError message={reportError(report.error)} onRetry={() => void report.refetch()} error={report.error} />}
+        {report.isPending && <Skeleton label="Loading reporting data…" variant="cards" rows={4} />}
         {data && <p className="workspace-meta">Submitted {data.from} to {data.to} ({timeZoneLabel(data.timeZone)}). Status, assignment and classification reflect the records at report time{data.asOf ? ` (${formatWorkspaceDate(data.asOf, true)})` : ''}.</p>}
       </WorkspacePanel>
 

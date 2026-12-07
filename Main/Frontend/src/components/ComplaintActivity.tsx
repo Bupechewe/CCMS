@@ -1,3 +1,4 @@
+import { EmptyState, Skeleton } from './ui'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { getCaseActivity, getCaseSla, type CaseActivity } from '../api/complaint-activity'
 import { priorityLabel } from '../api/organization-profile'
@@ -39,9 +40,9 @@ export default function ComplaintActivity({ organizationId, complaintId }: { org
   return (
     <div className="workspace-grid">
       <WorkspacePanel title="Case activity">
-        {activity.isPending ? <p role="status" className="workspace-empty">Loading case activity…</p>
-          : !activity.data && activity.isError ? <WorkspaceError message="Unable to load case activity." onRetry={() => void activity.refetch()} />
-            : events.length === 0 ? <p className="workspace-empty">No case activity has been recorded.</p> : (
+        {activity.isPending ? <Skeleton label="Loading case activity…" rows={4} />
+          : !activity.data && activity.isError ? <WorkspaceError message="Unable to load case activity." onRetry={() => void activity.refetch()} error={activity.error} />
+            : events.length === 0 ? <EmptyState title="No case activity has been recorded" /> : (
               <ol className="case-timeline">
                 {events.map((event) => <ActivityRow event={event} describePriority={(value) => priorityLabel(priorities, value)} key={`${event.source}:${event.sourceId}`} />)}
               </ol>
@@ -52,8 +53,8 @@ export default function ComplaintActivity({ organizationId, complaintId }: { org
       </WorkspacePanel>
 
       <WorkspacePanel title="Service deadlines">
-        {sla.isPending ? <p role="status" className="workspace-empty">Loading service deadlines…</p>
-          : sla.isError ? <WorkspaceError message="Unable to load service deadlines." onRetry={() => void sla.refetch()} />
+        {sla.isPending ? <Skeleton label="Loading service deadlines…" rows={2} />
+          : sla.isError ? <WorkspaceError message="Unable to load service deadlines." onRetry={() => void sla.refetch()} error={sla.error} />
             : !cycle ? <p className="workspace-empty">This complaint has no recorded SLA targets.</p> : (
               <>
                 <p className="workspace-meta">{cycle.isCurrent ? 'Current SLA cycle' : 'Most recent SLA cycle'} {cycle.cycleNumber}</p>

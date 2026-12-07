@@ -23,7 +23,7 @@ import {
 } from 'react-router'
 import { AuthProvider } from '../stores/auth/AuthContext'
 import { QueryProvider } from './QueryProvider'
-import { ConfirmProvider, Menu, TabLinks, useConfirm } from '../components/ui'
+import { ConfirmProvider, ErrorBoundary, Menu, Skeleton, TabLinks, ToastProvider, useConfirm } from '../components/ui'
 import { useUnreadCount } from '../hooks/useUnreadCount'
 import ProtectedRoute from '../features/auth/ProtectedRoute'
 import { useAuth } from '../stores/auth/useAuth'
@@ -329,12 +329,14 @@ function AppShell() {
         </header>
 
         <main id="main-content" tabIndex={-1} className="px-4 py-6 sm:px-7 lg:py-8">
+          <ErrorBoundary key={pathname} fallback={<ErrorPage kind="general-error" />}>
           {onSettingsPage && <div className="workspace mb-5"><TabLinks tabs={settingsTabs} current={pathname} label="Settings sections" /></div>}
-          <Suspense fallback={<div role="status" className="py-12 text-center text-sm text-slate-500">Loading page...</div>}>
+          <Suspense fallback={<div className="py-6"><Skeleton label="Loading page..." rows={5} /></div>}>
+            <div key={pathname} className="page-enter">
             {switchError && <p role="alert" className="workspace-error mb-4">Unable to switch organizations. Check that you still have access and try again.</p>}
             {signOutState === 'failed' && <p role="alert" className="workspace-error mb-4">Unable to revoke your sessions. Try signing out again.</p>}
             {isSwitching ? <p role="status">Switching organization…</p>
-              : isLoading ? <p role="status">Loading account and organizations…</p>
+              : isLoading ? <Skeleton label="Loading account and organizations…" rows={3} />
                 : hasError && !activeOrganization ? <section>
                   <p role="alert">Unable to load your account and organizations.</p>
                   <button type="button" className="workspace-secondary" onClick={() => void retry?.()}>Try again</button>
@@ -374,7 +376,9 @@ function AppShell() {
                 <Route path="*" element={<ErrorPage kind="not-found" />} />
               </Routes>
             )}
+            </div>
           </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
     </div>
@@ -385,6 +389,7 @@ function App() {
   return (
     <QueryProvider>
       <ConfirmProvider>
+      <ToastProvider>
       <AuthProvider>
         <BrowserRouter>
           <Routes>
@@ -392,6 +397,8 @@ function App() {
             <Route path="/create-organization" element={<CreateOrganizationEntryPage />} />
             <Route path="/submit-complaint" element={<ComplaintPortalEntryPage />} />
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/session-expired" element={<Suspense fallback={null}><ErrorPage kind="session-expired" /></Suspense>} />
+            <Route path="/server-error" element={<Suspense fallback={null}><ErrorPage kind="server-error" /></Suspense>} />
             <Route path="/track" element={<Suspense fallback={<p role="status">Loading…</p>}><TrackComplaintPage /></Suspense>} />
             <Route path="/register" element={<RegistrationPage />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />
@@ -415,6 +422,7 @@ function App() {
           </Routes>
         </BrowserRouter>
       </AuthProvider>
+      </ToastProvider>
       </ConfirmProvider>
     </QueryProvider>
   )

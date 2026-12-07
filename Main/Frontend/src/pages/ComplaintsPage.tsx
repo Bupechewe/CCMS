@@ -1,3 +1,4 @@
+import { Skeleton } from '../components/ui'
 import { useState } from 'react'
 import { RefreshCw, Search } from 'lucide-react'
 import { timeZoneLabel } from '../config/timeZone'
@@ -103,10 +104,10 @@ export default function ComplaintsPage({ historyOnly = false }: { historyOnly?: 
           </div>
         </form></div></div>}
         {!activeOrganization ? <p className="workspace-empty">Select an organization to view its complaint queue.</p>
-          : query.isError ? <WorkspaceError message="Unable to load this complaint queue. Check your filters and access." onRetry={() => void query.refetch()} />
-            : !result ? <p className="workspace-empty" role="status">Loading complaints…</p>
+          : query.isError ? <WorkspaceError message="Unable to load this complaint queue. Check your filters and access." onRetry={() => void query.refetch()} error={query.error} />
+            : !result ? <Skeleton label="Loading complaints…" variant="table" rows={6} />
               : <>
-                <QueueRows items={result.items} mode={handler ? 'handler' : 'staff'} asOf={result.asOf} priorities={priorityOptions.data} />
+                <QueueRows items={result.items} mode={handler ? 'handler' : 'staff'} asOf={result.asOf} priorities={priorityOptions.data} emptyAction={params.size > 0 ? <button type="button" className="workspace-secondary" onClick={() => setParams({})}>Clear filters</button> : undefined} />
                 <Pager page={result.page} hasMore={result.hasMore} onChange={setPage} />
               </>}
       </WorkspacePanel>

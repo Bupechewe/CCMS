@@ -61,7 +61,7 @@ export default function OrganizationSetupPage() {
 
       <div className="workspace-grid workspace-grid-equal">
         <WorkspacePanel title="Complaint intake" action={{ label: 'Configure intake', to: '/settings#submission' }}>
-          {intake.isError ? <WorkspaceError message="Unable to load submission settings." onRetry={() => void intake.refetch()} />
+          {intake.isError ? <WorkspaceError message="Unable to load submission settings." onRetry={() => void intake.refetch()} error={intake.error} />
             : intake.data ? <dl className="setup-pairs">
                 <div><dt>Registered submissions</dt><dd>{intake.data.allowRegisteredSubmissions ? 'Enabled' : 'Disabled'}</dd></div>
                 <div><dt>Guest submissions</dt><dd>{intake.data.allowGuestSubmissions ? 'Enabled' : 'Disabled'}</dd></div>
@@ -80,7 +80,7 @@ export default function OrganizationSetupPage() {
 
         <WorkspacePanel title="Categories and departments" action={{ label: 'Manage configuration', to: '/settings/configuration' }}>
           <p className="workspace-meta">Add options people can select on your complaint form.</p>
-          {classification.isError ? <WorkspaceError message="Unable to load classification settings." onRetry={() => void classification.refetch()} />
+          {classification.isError ? <WorkspaceError message="Unable to load classification settings." onRetry={() => void classification.refetch()} error={classification.error} />
             : classification.data ? <dl className="setup-pairs">
                 <div><dt>Active categories</dt><dd>{classification.data.categories}</dd></div>
                 <div><dt>Active departments</dt><dd>{classification.data.departments}</dd></div>
@@ -88,7 +88,7 @@ export default function OrganizationSetupPage() {
         </WorkspacePanel>
 
         <WorkspacePanel title="Complaint workflow" action={{ label: 'Set up workflow', to: '/settings/workflows' }}>
-          {workflows.isError ? <WorkspaceError message="Unable to load the current workflow." onRetry={() => void workflows.refetch()} />
+          {workflows.isError ? <WorkspaceError message="Unable to load the current workflow." onRetry={() => void workflows.refetch()} error={workflows.error} />
             : current ? <><p className="font-semibold">{current.name}</p><p className="workspace-meta">Starts in {current.states.find((state) => state.isInitial)?.name}.</p></>
               : workflows.data ? <p className="workspace-meta">Use the standard workflow or design one that fits your organization.</p>
                 : <p role="status" className="workspace-meta">Loading workflow…</p>}
@@ -96,7 +96,7 @@ export default function OrganizationSetupPage() {
 
         <WorkspacePanel title="Handling team" action={{ label: 'Invite a handler', to: '/settings#invitations' }}>
           <p className="workspace-meta">Invite verified accounts to work on complaints assigned to them.</p>
-          {team.isError ? <WorkspaceError message="Unable to load the handling team." onRetry={() => void team.refetch()} />
+          {team.isError ? <WorkspaceError message="Unable to load the handling team." onRetry={() => void team.refetch()} error={team.error} />
             : team.data ? <dl className="setup-pairs">
                 <div><dt>Active administrators</dt><dd>{team.data.administrators}</dd></div>
                 <div><dt>Active handlers</dt><dd>{team.data.handlers}</dd></div>

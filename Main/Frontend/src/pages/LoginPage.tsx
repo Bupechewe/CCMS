@@ -45,6 +45,13 @@ function getLoginError(error: unknown): string {
 export default function LoginPage({ embedded = false }: { embedded?: boolean }) {
   usePageTitle(embedded ? undefined : 'Sign in')
   const [serverError, setServerError] = useState<string | null>(null)
+  const [sessionEnded] = useState(() => {
+    try {
+      const ended = sessionStorage.getItem('ccms.sessionExpired') === '1'
+      sessionStorage.removeItem('ccms.sessionExpired')
+      return ended
+    } catch { return false }
+  })
   const navigate = useNavigate()
   const locationState = useLocation().state as { returnTo?: unknown; from?: unknown } | null
   const requestedReturn = locationState?.returnTo ?? locationState?.from
@@ -180,6 +187,12 @@ export default function LoginPage({ embedded = false }: { embedded?: boolean }) 
                     </p>
                   )}
                 </div>
+
+                {sessionEnded && !serverError && (
+                  <p role="status" className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+                    Your session ended, so you were signed out. Sign in again to continue.
+                  </p>
+                )}
 
                 {serverError && (
                   <div

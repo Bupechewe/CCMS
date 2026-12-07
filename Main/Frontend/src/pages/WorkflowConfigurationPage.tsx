@@ -1,3 +1,4 @@
+import { Skeleton } from '../components/ui'
 import { useState } from 'react'
 import axios from 'axios'
 import { ArrowRight } from 'lucide-react'
@@ -79,8 +80,8 @@ export default function WorkflowConfigurationPage() {
       </DashboardHeader>
       {success && <p className="setup-success" role="status">{success}</p>}
       {error && <p className="workspace-error" role="alert">{error}</p>}
-      {query.isError ? <WorkspaceError message="Unable to load workflows." onRetry={() => void query.refetch()} />
-        : !query.data ? <p className="workspace-empty" role="status">Loading workflows…</p> : (
+      {query.isError ? <WorkspaceError message="Unable to load workflows." onRetry={() => void query.refetch()} error={query.error} />
+        : !query.data ? <Skeleton label="Loading workflows…" rows={4} /> : (
           <>
             <WorkspacePanel title="Current intake workflow">
               {current ? <WorkflowOverview workflow={current} /> : <p className="workspace-empty">Use the standard workflow or publish your own.</p>}

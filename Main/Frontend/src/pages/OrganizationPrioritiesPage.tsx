@@ -41,7 +41,7 @@ function PriorityEditor({ organization }: { organization: OrganizationMembership
       </DashboardHeader>
       <WorkspacePanel title="Priority options">
         <p className="workspace-meta mb-4">Normal is the default for new complaints. Disabled levels stay on existing complaints and in reports.</p>
-        {query.isError ? <WorkspaceError message="Unable to load priority options." onRetry={() => void query.refetch()} />
+        {query.isError ? <WorkspaceError message="Unable to load priority options." onRetry={() => void query.refetch()} error={query.error} />
           : !options ? <p role="status" className="workspace-empty">Loading priority options…</p>
             : <form onSubmit={(event) => {
                 event.preventDefault()

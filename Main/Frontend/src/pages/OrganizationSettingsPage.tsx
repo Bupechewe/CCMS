@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { usePageTitle } from '../components/ui/usePageTitle'
-import { useConfirm } from '../components/ui'
+import { Skeleton, useConfirm } from '../components/ui'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import axios from 'axios'
 import {
@@ -301,7 +301,7 @@ export default function OrganizationSettingsPage() {
       {success && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{success}</div>}
 
       {loading ? (
-        <div role="status" className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">Loading organization settings...</div>
+        <Skeleton label="Loading organization settings..." variant="table" rows={5} />
       ) : (
         <>
           {settings && (
@@ -374,7 +374,7 @@ export default function OrganizationSettingsPage() {
               aria-expanded={historyOpen} onClick={() => { setHistoryOpen(!historyOpen); setHistoryPage(1) }}>
               {historyOpen ? 'Hide membership history' : 'View membership history'}
             </button>
-            {historyOpen && (history.isPending ? <p role="status">Loading membership history…</p>
+            {historyOpen && (history.isPending ? <Skeleton label="Loading membership history…" rows={3} />
               : history.isError ? <p role="alert">Unable to load membership history.</p>
                 : <>
                   {history.data.items.length ? <ul className="mt-3 divide-y divide-slate-100">{history.data.items.map((item) => (
