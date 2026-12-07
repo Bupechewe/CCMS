@@ -89,7 +89,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
 
     protected IntegrationTestBase(SqlServerFixture sqlServer) => _sqlServer = sqlServer;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _databaseName = _sqlServer.NewDatabaseName("Tests");
         var databaseName = _databaseName;
@@ -426,7 +426,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
 
     protected WebApplicationFactory<Program> Factory => _factory ?? throw new InvalidOperationException("Factory not initialized.");
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _client?.Dispose();
         if (_factory is not null) await _factory.DisposeAsync();
