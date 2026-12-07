@@ -137,7 +137,7 @@ export default function OrganizationConfigurationPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <Link to="/settings/setup" className="workspace-link">Back to organization setup</Link>
-      <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-indigo-700">Organization configuration</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Departments, categories and SLA</h1><p className="mt-2 text-sm text-slate-600">Configure {activeOrganization.name} complaint options.</p></div><button type="button" onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700"><RefreshCw size={16} aria-hidden="true" />Refresh</button></header>
+      <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-link">Organization configuration</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Departments, categories and SLA</h1><p className="mt-2 text-sm text-slate-600">Configure {activeOrganization.name} complaint options.</p></div><button type="button" onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700"><RefreshCw size={16} aria-hidden="true" />Refresh</button></header>
 
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
       {success && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{success}</div>}
@@ -173,7 +173,7 @@ export default function OrganizationConfigurationPage() {
           />
 
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center gap-3"><div className="rounded-xl bg-indigo-50 p-2.5 text-indigo-700"><Clock3 size={20} aria-hidden="true" /></div><div><h2 className="font-semibold text-slate-900">SLA policy</h2><p className="text-sm text-slate-500">Targets are measured in UTC calendar minutes.</p></div></div>
+            <div className="flex items-center gap-3"><div className="rounded-xl bg-tint p-2.5 text-link"><Clock3 size={20} aria-hidden="true" /></div><div><h2 className="font-semibold text-slate-900">SLA policy</h2><p className="text-sm text-slate-500">Targets are measured in UTC calendar minutes.</p></div></div>
             <div className="mt-5 grid gap-4 sm:grid-cols-3">
               <div><label htmlFor="response-target" className="mb-2 block text-sm font-medium text-slate-700">Response target (minutes)</label><input id="response-target" type="number" min="1" max="525600" value={responseMinutes} onChange={(event) => setResponseMinutes(event.target.value)} className="form-input" /></div>
               <div><label htmlFor="resolution-target" className="mb-2 block text-sm font-medium text-slate-700">Resolution target (minutes)</label><input id="resolution-target" type="number" min="1" max="525600" value={resolutionMinutes} onChange={(event) => setResolutionMinutes(event.target.value)} className="form-input" /></div>

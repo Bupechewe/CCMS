@@ -8,6 +8,7 @@ import { clearSubmission, readSubmission } from '../api/submission-receipt'
 import ComplaintAttachments from '../components/ComplaintAttachments'
 import { DashboardHeader, WorkspacePanel } from '../components/WorkspacePanels'
 import { formatWorkspaceDate } from '../components/workspaceDate'
+import { useConfirm } from '../components/ui'
 
 export default function PublicComplaintTrackingPage() {
   const { reference = '' } = useParams()
@@ -33,6 +34,7 @@ function ComplaintTracking({ reference, registered, anonymous, signedIn }: {
   anonymous: boolean
   signedIn: boolean
 }) {
+  const confirm = useConfirm()
   const location = useLocation()
   const initialToken = registered ? '' : readSubmission(reference)?.result.guestAccessToken ?? ''
   const [token, setToken] = useState(initialToken)
@@ -107,7 +109,8 @@ function ComplaintTracking({ reference, registered, anonymous, signedIn }: {
   }
 
   async function revokeAccess() {
-    if (!guestToken || !window.confirm('Permanently revoke this tracking credential?')) return
+    if (!guestToken) return
+    if (!await confirm({ title: 'Revoke tracking access?', message: 'This tracking credential is revoked permanently. You will not be able to follow this complaint with it again.', confirmLabel: 'Revoke access', destructive: true })) return
     setRevoking(true)
     try {
       await revokeComplaintCredential(reference, guestToken)

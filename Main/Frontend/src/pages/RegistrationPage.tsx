@@ -95,7 +95,7 @@ export default function RegistrationPage() {
       <div className="w-full max-w-lg">
         <div className="mb-8 text-center">
           <div className="mb-5"><PublicHomeLink /></div>
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-200">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-white shadow-lg shadow-ring">
             <ClipboardList size={28} aria-hidden="true" />
           </div>
           <h1 className="mt-6 text-3xl font-bold tracking-tight text-slate-900">Create your CCMS account</h1>
@@ -111,7 +111,7 @@ export default function RegistrationPage() {
               <p className="mt-3 text-sm leading-6 text-slate-600">
                 An account has been created for <strong className="text-slate-800">{registration.email}</strong>. {registration.message}
               </p>
-              <div className="mt-6 flex flex-wrap gap-4 text-sm font-semibold text-indigo-700">
+              <div className="mt-6 flex flex-wrap gap-4 text-sm font-semibold text-link">
                 <Link to="/login" state={continuation} className="inline-flex items-center gap-2">
                   Continue to sign in <ArrowRight size={17} aria-hidden="true" />
                 </Link>
@@ -160,10 +160,10 @@ export default function RegistrationPage() {
                 </button>
 
                 <div className="flex flex-wrap gap-4 text-sm">
-                  <Link to="/login" state={continuation} className="inline-flex items-center gap-2 font-medium text-slate-600 hover:text-indigo-700">
+                  <Link to="/login" state={continuation} className="inline-flex items-center gap-2 font-medium text-slate-600 hover:text-link-hover">
                     <ArrowLeft size={16} aria-hidden="true" /> Already have an account? Sign in
                   </Link>
-                  <Link to="/resend-verification" className="font-semibold text-indigo-700">Resend verification email</Link>
+                  <Link to="/resend-verification" className="font-semibold text-link">Resend verification email</Link>
                 </div>
               </form>
             </>
