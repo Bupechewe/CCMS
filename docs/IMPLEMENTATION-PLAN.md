@@ -96,7 +96,8 @@ A copy of this plan is kept in the project at docs/IMPLEMENTATION-PLAN.md. Both 
 | 1b. Folder structure | Done, merged | Main/Backend and Main/Frontend, controllers, four layers, split tests, frontend folders. 229 backend tests, lint, build and 13 Vitest tests pass |
 | 1c. Tests and services | Done | Part 1 (xUnit v3 4.0.4, classic runner) and Part 2 (service layer) are both merged. All four areas moved in one branch with all 229 backend tests passing and CI green. Auth, Account and Health controllers stay as controllers because they are identity-bound. |
 | 2. Design system | Done | Tokens, shared components, bundled Inter font, centred confirmation dialogs, purple and side strips removed, with a guard test. Existing screens use the new tokens and move to the shared components in Phase 3. |
-| 3–9 | Not started |  |
+| 3. Screen redesign | Done | Grouped navigation, account menu and Settings tabs, rebuilt complaint details, phone cards for members and wide tables, form validation with focus, short references with Copy, page titles, and Africa/Lusaka as the configurable default time zone (backend date boundaries included). 229 backend tests, lint, build, 23 Vitest tests and 20 Playwright tests pass. |
+| 4–9 | Not started |  |
 
 ## Work plan
 
@@ -213,14 +214,14 @@ Gate: after each area, the existing tests pass unchanged, the build is clean, an
 
 ### Phase 3: Screen redesign
 
-- [ ] Rebuild navigation, the account menu and Settings tabs.
-- [ ] Redesign complaint details, dashboards and the queue as approved.
-- [ ] Apply the design to public, sign-in, tracking, My complaints, notification, configuration, analytics, report, setup and error screens.
-- [ ] Show members as cards on phones and fit other wide tables to small screens.
-- [ ] Keep submit buttons usable, then show missing fields and focus the first one.
-- [ ] Shorten displayed references and add a Copy button.
-- [ ] Give each page its own browser title.
-- [ ] Use Africa/Lusaka as the configurable default for times and report date ranges, including backend date boundaries.
+- [x] Rebuild navigation, the account menu and Settings tabs.
+- [x] Redesign complaint details, dashboards and the queue as approved.
+- [x] Apply the design to public, sign-in, tracking, My complaints, notification, configuration, analytics, report, setup and error screens.
+- [x] Show members as cards on phones and fit other wide tables to small screens.
+- [x] Keep submit buttons usable, then show missing fields and focus the first one.
+- [x] Shorten displayed references and add a Copy button.
+- [x] Give each page its own browser title.
+- [x] Use Africa/Lusaka as the configurable default for times and report date ranges, including backend date boundaries.
 
 **Gate:** screens match the approved demo at desktop and 360 px widths. Anything changed is agreed first.
 
