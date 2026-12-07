@@ -1,8 +1,8 @@
-import { ArrowLeft, CircleAlert, LockKeyhole, SearchX } from 'lucide-react'
+import { ArrowLeft, CircleAlert, LockKeyhole, LogIn, SearchX, ServerCrash } from 'lucide-react'
 import { usePageTitle } from '../components/ui/usePageTitle'
 import { Link } from 'react-router'
 
-export type ErrorKind = 'not-found' | 'access-denied' | 'general-error'
+export type ErrorKind = 'not-found' | 'access-denied' | 'general-error' | 'server-error' | 'session-expired'
 
 interface Props {
   kind?: ErrorKind
@@ -15,8 +15,7 @@ export default function ErrorPage({
   title,
   message,
 }: Props) {
-  usePageTitle(title ?? (kind === 'not-found' ? 'Page not found' : kind === 'access-denied' ? 'Access denied' : 'Something went wrong'))
-  const content = {
+    const content = {
     'not-found': {
       icon: SearchX,
       defaultTitle: 'Page not found',
@@ -27,6 +26,16 @@ export default function ErrorPage({
       defaultTitle: 'Access denied',
       defaultMessage: 'Your account or organization role does not allow access to this page.',
     },
+    'server-error': {
+      icon: ServerCrash,
+      defaultTitle: 'The server had a problem',
+      defaultMessage: 'Your work is safe. Wait a moment, then reload the page.',
+    },
+    'session-expired': {
+      icon: LogIn,
+      defaultTitle: 'Your session has ended',
+      defaultMessage: 'For your security you were signed out. Sign in again to continue where you left off.',
+    },
     'general-error': {
       icon: CircleAlert,
       defaultTitle: 'Something went wrong',
@@ -35,6 +44,8 @@ export default function ErrorPage({
   }[kind]
 
   const Icon = content.icon
+  usePageTitle(title ?? content.defaultTitle)
+  const reloadable = kind === 'general-error' || kind === 'server-error'
 
   return (
     <main className="flex min-h-[60vh] items-center justify-center px-4 py-12">
@@ -44,7 +55,12 @@ export default function ErrorPage({
         </div>
         <h1 className="mt-5 text-2xl font-bold text-slate-900">{title ?? content.defaultTitle}</h1>
         <p className="mt-3 text-sm leading-6 text-slate-600">{message ?? content.defaultMessage}</p>
-        <Link to="/dashboard" className="primary-button mt-6"><ArrowLeft size={17} aria-hidden="true" />Return to dashboard</Link>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          {kind === 'session-expired'
+            ? <Link to="/login" className="primary-button"><LogIn size={17} aria-hidden="true" />Sign in</Link>
+            : <Link to="/dashboard" className="primary-button"><ArrowLeft size={17} aria-hidden="true" />Return to dashboard</Link>}
+          {reloadable && <button type="button" className="workspace-secondary" onClick={() => window.location.reload()}>Reload page</button>}
+        </div>
       </section>
     </main>
   )

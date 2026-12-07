@@ -1,3 +1,4 @@
+import { Skeleton } from '../components/ui'
 import { useEffect, useState } from 'react'
 import axios from 'axios'
 import { Bell, CheckCheck, RefreshCw } from 'lucide-react'
@@ -138,7 +139,7 @@ export default function NotificationsPage() {
         <div className="border-b border-slate-100 px-6 py-5"><h2 className="flex items-center gap-2 font-semibold text-slate-900"><Bell size={18} aria-hidden="true" />Inbox</h2></div>
         <div className="px-6 py-5">
           {loading && notifications.length === 0 ? (
-            <p role="status" className="text-sm text-slate-500">Loading notifications...</p>
+            <Skeleton label="Loading notifications..." rows={4} />
           ) : notifications.length === 0 ? (
             <p className="text-sm text-slate-500">No notifications in this organization.</p>
           ) : (

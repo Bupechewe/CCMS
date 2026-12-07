@@ -1,3 +1,4 @@
+import { EmptyState, Skeleton } from './ui'
 import { Link } from 'react-router'
 import { useWorkspaceActivity } from '../hooks/useWorkspace'
 import { WorkspaceError, WorkspacePanel } from './WorkspacePanels'
@@ -27,9 +28,9 @@ export function WorkspaceActivity({ organizationId, handler }: { organizationId:
   const query = useWorkspaceActivity(organizationId)
   return (
     <WorkspacePanel title={handler ? 'Recent activity on my cases' : 'Recent operational activity'}>
-      {query.isError ? <WorkspaceError message="Unable to load recent activity." onRetry={() => void query.refetch()} />
-        : !query.data ? <p className="workspace-empty" role="status">Loading recent activity…</p>
-          : query.data.length === 0 ? <p className="workspace-empty">No recent activity to show.</p>
+      {query.isError ? <WorkspaceError message="Unable to load recent activity." onRetry={() => void query.refetch()} error={query.error} />
+        : !query.data ? <Skeleton label="Loading recent activity…" rows={4} />
+          : query.data.length === 0 ? <EmptyState title="No recent activity to show" />
             : <ol className="workspace-rows">
                 {query.data.map((item) => (
                   <li key={item.key}>

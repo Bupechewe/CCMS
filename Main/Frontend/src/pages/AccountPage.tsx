@@ -1,3 +1,4 @@
+import { Skeleton } from '../components/ui'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import axios from 'axios'
@@ -54,7 +55,7 @@ export default function AccountPage() {
 
   return <div className="workspace">
     <DashboardHeader title="Account" description="Manage your profile and password." />
-    {profile.isPending && <p role="status">Loading your profile…</p>}
+    {profile.isPending && <Skeleton label="Loading your profile…" rows={3} />}
     {profile.isError && <p role="alert">Unable to load your profile.</p>}
     {message && <p role="status">{message}</p>}
     {error && <p role="alert" className="workspace-error">{error}</p>}

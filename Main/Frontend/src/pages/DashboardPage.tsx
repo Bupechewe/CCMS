@@ -1,3 +1,4 @@
+import { Skeleton } from '../components/ui'
 import { ArrowRight, ClipboardPlus, ListFilter, RefreshCw } from 'lucide-react'
 import { Link } from 'react-router'
 import type { OrganizationMembership } from '../api/auth'
@@ -15,7 +16,7 @@ import { canAdminister, getWorkspaceRole } from '../stores/organizations/workspa
 
 export default function DashboardPage() {
   const { activeOrganization, isLoading } = useActiveOrganization()
-  if (isLoading) return <p className="workspace-empty" role="status">Loading your workspace…</p>
+  if (isLoading) return <Skeleton label="Loading your workspace…" variant="cards" />
   const role = getWorkspaceRole(activeOrganization?.role)
 
   if (activeOrganization && (canAdminister(role) || role === 'handler')) {
@@ -73,8 +74,8 @@ function StaffDashboard({ organization, role }: {
       </DashboardHeader>
 
       {!handler && <div><Link className="workspace-link" to="/settings/setup">Organization setup<ArrowRight size={16} aria-hidden="true" /></Link></div>}
-      {query.isError ? <WorkspaceError message="Unable to load current workload." onRetry={() => void query.refetch()} />
-        : !overview || !metrics ? <p className="workspace-empty" role="status">Loading current workload…</p> : (
+      {query.isError ? <WorkspaceError message="Unable to load current workload." onRetry={() => void query.refetch()} error={query.error} />
+        : !overview || !metrics ? <Skeleton label="Loading current workload…" variant="cards" /> : (
           <>
             <p className="workspace-meta">Current workload as of {formatWorkspaceDate(overview.asOf, true)}</p>
             <MetricCards metrics={metrics} />
@@ -110,8 +111,8 @@ function ComplainantDashboard({ organization }: { organization: OrganizationMemb
         {!organization && <Link className="workspace-header-secondary" to="/organizations/new"><ClipboardPlus size={17} aria-hidden="true" />Create an organization</Link>}
         <Link className="workspace-primary" to="/my-complaints">View my complaints<ArrowRight size={17} aria-hidden="true" /></Link>
       </DashboardHeader>
-      {query.isError ? <WorkspaceError message="Unable to load your complaints." onRetry={() => void query.refetch()} />
-        : !overview ? <p className="workspace-empty" role="status">Loading your complaints…</p>
+      {query.isError ? <WorkspaceError message="Unable to load your complaints." onRetry={() => void query.refetch()} error={query.error} />
+        : !overview ? <Skeleton label="Loading your complaints…" rows={3} />
           : <>
             <MetricCards metrics={[
               { label: 'Submitted', value: overview.total, detail: 'Cases submitted with your account' },

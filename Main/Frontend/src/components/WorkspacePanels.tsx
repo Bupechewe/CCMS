@@ -1,3 +1,5 @@
+import { canRetry, failureMessage } from './ui/errors'
+import { EmptyState } from './ui/EmptyState'
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 import type { ReactNode } from 'react'
@@ -63,13 +65,14 @@ export function MetricCards({ metrics }: {
   )
 }
 
-export function QueueRows({ items, mode = 'staff', asOf = new Date().toISOString(), priorities }: {
+export function QueueRows({ items, mode = 'staff', asOf = new Date().toISOString(), priorities, emptyAction }: {
   items: WorkItem[]
+  emptyAction?: ReactNode
   mode?: 'staff' | 'handler'
   asOf?: string
   priorities?: PriorityOption[]
 }) {
-  if (items.length === 0) return <p className="workspace-empty">No complaints match this view.</p>
+  if (items.length === 0) return <EmptyState title="No complaints match this view" action={emptyAction}>New complaints appear here as soon as they are submitted.</EmptyState>
   return (
     <ul className="workspace-rows">
       {items.map((item) => {
@@ -99,7 +102,7 @@ export function QueueRows({ items, mode = 'staff', asOf = new Date().toISOString
 }
 
 export function PersonalRows({ items }: { items: PersonalComplaint[] }) {
-  if (items.length === 0) return <p className="workspace-empty">No complaints have been submitted from this account.</p>
+  if (items.length === 0) return <EmptyState title="No complaints yet" action={<Link to="/track" className="workspace-secondary">Track a complaint</Link>}>Complaints you submit while signed in appear here.</EmptyState>
   return (
     <ul className="workspace-rows">
       {items.map((item) => (
@@ -132,11 +135,12 @@ export function Pager({ page, hasMore, onChange }: { page: number; hasMore: bool
   )
 }
 
-export function WorkspaceError({ message, onRetry }: { message: string; onRetry: () => void }) {
+export function WorkspaceError({ message, onRetry, error }: { message: string; onRetry: () => void; error?: unknown }) {
+  // The cause (offline, no access, server problem) replaces the generic text when it is known.
   return (
     <div className="workspace-error" role="alert">
-      <p>{message}</p>
-      <button type="button" className="workspace-secondary" onClick={onRetry}>Try again</button>
+      <p>{failureMessage(error, message)}</p>
+      {canRetry(error) && <button type="button" className="workspace-secondary" onClick={onRetry}>Try again</button>}
     </div>
   )
 }

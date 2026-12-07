@@ -6,7 +6,7 @@ import {
   uploadComplaintAttachment, type AttachmentScope, type ComplaintAttachment,
 } from '../api/complaint-attachments'
 import { WorkspaceError, WorkspacePanel } from './WorkspacePanels'
-import { useConfirm } from './ui'
+import { EmptyState, Skeleton, useConfirm } from './ui'
 
 const fileLimit = 10 * 1024 * 1024
 
@@ -153,9 +153,9 @@ export default function ComplaintAttachments({ scope, canManageInternal = false,
       )}
       {feedback && <p className="setup-success" role="status">{feedback}</p>}
       {error && <p className="workspace-error" role="alert">{error}</p>}
-      {loading ? <p role="status" className="workspace-empty">Loading attachments…</p>
+      {loading ? <Skeleton label="Loading attachments…" rows={2} />
         : loadFailed ? <WorkspaceError message="Unable to load attachments." onRetry={retryList} />
-          : attachments.length === 0 ? <p className="workspace-empty">No attachments have been uploaded.</p>
+          : attachments.length === 0 ? <EmptyState title="No attachments have been uploaded" />
             : <ul className="workspace-rows">
               {attachments.map((attachment) => (
                 <li key={attachment.id}>

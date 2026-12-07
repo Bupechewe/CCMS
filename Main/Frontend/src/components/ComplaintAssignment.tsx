@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import axios from 'axios'
 import { UserRound } from 'lucide-react'
+import { useToast } from './ui'
 import { getOrganizationMembers, updateComplaintAssignment } from '../api/complaint-workflows'
 
 interface Props {
@@ -24,6 +25,7 @@ export default function ComplaintAssignment({
   const [selectedUserId, setSelectedUserId] = useState<string>(assignedToUserId?.toString() ?? '')
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
+  const toast = useToast()
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -51,6 +53,7 @@ export default function ComplaintAssignment({
         reason.trim() || undefined,
       )
       setReason('')
+      toast.success('Assignment updated.')
       onChanged()
     } catch (caught) {
       if (axios.isAxiosError(caught) && caught.response?.data) {
