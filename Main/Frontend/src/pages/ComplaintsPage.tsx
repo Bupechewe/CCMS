@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { RefreshCw, Search } from 'lucide-react'
+import { timeZoneLabel } from '../config/timeZone'
 import { useSearchParams } from 'react-router'
 import { priorityLabel } from '../api/organization-profile'
 import type { QueueFilters } from '../api/workspace'
@@ -17,6 +19,7 @@ const sorts = [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['due', '
 const priorities = ['Low', 'Normal', 'High', 'Urgent']
 
 export default function ComplaintsPage({ historyOnly = false }: { historyOnly?: boolean }) {
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const { activeOrganization } = useActiveOrganization()
   const role = getWorkspaceRole(activeOrganization?.role)
   const handler = role === 'handler'
@@ -77,7 +80,8 @@ export default function ComplaintsPage({ historyOnly = false }: { historyOnly?: 
             }}>{label}: {name} <span aria-hidden="true">×</span><span className="sr-only"> Remove filter</span></button>
           ))}
         </div>}
-        {activeOrganization && <form className="workspace-filters workspace-queue-filters" key={JSON.stringify({ ...filters, page: 1 })} onSubmit={(event) => {
+        {activeOrganization && <button type="button" className="ui-button ui-button-secondary filter-toggle" aria-expanded={filtersOpen} aria-controls="queue-filters" onClick={() => setFiltersOpen((open) => !open)}>{filtersOpen ? 'Hide filters' : 'Filters'}</button>}
+        {activeOrganization && <div id="queue-filters" className="filter-collapse" data-open={filtersOpen}><div><form className="workspace-filters workspace-queue-filters" key={JSON.stringify({ ...filters, page: 1 })} onSubmit={(event) => {
           event.preventDefault()
           const next = new URLSearchParams()
           new FormData(event.currentTarget).forEach((value, name) => {
@@ -91,13 +95,13 @@ export default function ComplaintsPage({ historyOnly = false }: { historyOnly?: 
           <div className="workspace-field"><label htmlFor="queue-status">Status</label><select id="queue-status" name="status" className="form-input" defaultValue={filters.status}><option value="">Any status</option>{statuses.map((status) => <option key={status}>{status}</option>)}</select></div>
           <div className="workspace-field"><label htmlFor="queue-priority">Priority</label><select id="queue-priority" name="priority" className="form-input" defaultValue={filters.priority}><option value="">Any priority</option>{priorityLevels.map((priority) => <option key={priority} value={priority}>{priorityLabel(priorityOptions.data, priority)}</option>)}</select></div>
           <div className="workspace-field"><label htmlFor="queue-sort">Sort by</label><select id="queue-sort" name="sort" className="form-input" defaultValue={filters.sort}>{sorts.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
-          <label>Submitted from (UTC)<input name="from" type="date" className="form-input" defaultValue={filters.from} /></label>
-          <label>Submitted to (UTC)<input name="to" type="date" className="form-input" defaultValue={filters.to} /></label>
+          <label>Submitted from ({timeZoneLabel()})<input name="from" type="date" className="form-input" defaultValue={filters.from} /></label>
+          <label>Submitted to ({timeZoneLabel()})<input name="to" type="date" className="form-input" defaultValue={filters.to} /></label>
           <div className="flex flex-wrap gap-2">
             <button type="submit" className="workspace-secondary"><Search size={16} aria-hidden="true" />Apply filters</button>
             {params.size > 0 && <button type="button" className="workspace-secondary" onClick={() => setParams({})}>Clear</button>}
           </div>
-        </form>}
+        </form></div></div>}
         {!activeOrganization ? <p className="workspace-empty">Select an organization to view its complaint queue.</p>
           : query.isError ? <WorkspaceError message="Unable to load this complaint queue. Check your filters and access." onRetry={() => void query.refetch()} />
             : !result ? <p className="workspace-empty" role="status">Loading complaints…</p>

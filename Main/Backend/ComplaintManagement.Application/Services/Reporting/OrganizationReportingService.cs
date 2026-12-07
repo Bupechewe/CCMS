@@ -4,6 +4,7 @@ using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Application.Security;
 using ComplaintManagement.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using System.Security.Claims;
 using static ComplaintManagement.Application.Common.ServiceHelpers;
 
@@ -15,8 +16,10 @@ public interface IOrganizationReportingService
     Task<ServiceResult> GetSummaryAsync(RequestContext ctx, int organizationId, DateOnly? from, DateOnly? to, ComplaintCohortFilters filters, CancellationToken ct);
 }
 
-public sealed class OrganizationReportingService(IApplicationDbContext db) : IOrganizationReportingService
+public sealed class OrganizationReportingService(IApplicationDbContext db, IOptions<ReportingOptions> reporting) : IOrganizationReportingService
 {
+    private TimeZoneInfo ReportZone() => ReportingTime.Zone(reporting.Value);
+
     public async Task<ServiceResult> GetFiltersAsync(RequestContext ctx, int organizationId, CancellationToken ct)
     {
         if (!int.TryParse(ctx.User.FindFirstValue("sub"), out var userId))
@@ -60,7 +63,8 @@ public sealed class OrganizationReportingService(IApplicationDbContext db) : IOr
         if (!filters.IsValid)
             return ServiceResults.BadRequest(new { message = "Invalid complaint report filters." });
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var zone = ReportZone();
+        var today = ReportingTime.Today(zone);
         var startDate = from ?? today.AddDays(-29);
         var endDate = to ?? today;
 
@@ -74,13 +78,10 @@ public sealed class OrganizationReportingService(IApplicationDbContext db) : IOr
             });
         }
 
-        var startUtc = DateTime.SpecifyKind(
-            startDate.ToDateTime(TimeOnly.MinValue),
-            DateTimeKind.Utc);
+        // Day boundaries are local midnights in the report time zone, converted to UTC for the database.
+        var startUtc = ReportingTime.LocalMidnightUtc(startDate, zone);
 
-        var endExclusiveUtc = DateTime.SpecifyKind(
-            endDate.AddDays(1).ToDateTime(TimeOnly.MinValue),
-            DateTimeKind.Utc);
+        var endExclusiveUtc = ReportingTime.LocalMidnightUtc(endDate.AddDays(1), zone);
 
         // The report represents complaints submitted within this
         // UTC date window. Status and assignment are current values.
@@ -186,9 +187,11 @@ public sealed class OrganizationReportingService(IApplicationDbContext db) : IOr
                 h.ComplaintId == c.Id &&
                 h.EventType == "Reopened"), ct);
 
-        // SQL Server aggregates the submitted complaints by UTC date.
+        // SQL Server aggregates the submitted complaints by local date. The zone's offset at the start of the
+        // range is applied to every row, which is exact for zones without daylight saving such as Africa/Lusaka.
+        var offsetMinutes = (int)zone.GetUtcOffset(startUtc).TotalMinutes;
         var dailyCounts = await complaints
-            .GroupBy(c => c.SubmittedAt.Date)
+            .GroupBy(c => c.SubmittedAt.AddMinutes(offsetMinutes).Date)
             .Select(g => new
             {
                 Day = g.Key,
@@ -361,7 +364,7 @@ public sealed class OrganizationReportingService(IApplicationDbContext db) : IOr
             AsOf = reportNow,
             From = startDate,
             To = endDate,
-            TimeZone = "UTC",
+            TimeZone = zone.Id,
             Definition = "Complaints submitted within the date range; current status and assignment.",
             TotalComplaints = overview?.Total ?? 0,
             OpenComplaints = overview?.Open ?? 0,

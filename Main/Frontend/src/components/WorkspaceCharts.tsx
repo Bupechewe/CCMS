@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { timeZoneLabel } from '../config/timeZone'
 import { Link } from 'react-router'
 
 function shortUtcDate(value: string) {
@@ -68,11 +69,11 @@ export function SubmissionTrend({ days }: { days: Array<{ date: string; count: n
           </div>
         </div>
       </div>
-      <figcaption className="workspace-meta">Complaints submitted per day (UTC)</figcaption>
+      <figcaption className="workspace-meta">Complaints submitted per day ({timeZoneLabel()})</figcaption>
       <details className="workspace-chart-details">
         <summary>View daily counts</summary>
         <table>
-          <thead><tr><th scope="col">Date (UTC)</th><th scope="col">Complaints</th></tr></thead>
+          <thead><tr><th scope="col">Date ({timeZoneLabel()})</th><th scope="col">Complaints</th></tr></thead>
           <tbody>{days.map((day) => <tr key={day.date}><td>{day.date}</td><td>{day.count.toLocaleString()}</td></tr>)}</tbody>
         </table>
       </details>

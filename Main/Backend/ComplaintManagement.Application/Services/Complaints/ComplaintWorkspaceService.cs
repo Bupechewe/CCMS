@@ -4,6 +4,7 @@ using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Application.Security;
 using ComplaintManagement.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using System.Security.Claims;
 using static ComplaintManagement.Application.Common.ServiceHelpers;
 
@@ -40,7 +41,7 @@ public interface IComplaintWorkspaceService
     Task<ServiceResult> GetMyComplaintsAsync(RequestContext ctx, int? organizationId, int? page, CancellationToken ct);
 }
 
-public sealed class ComplaintWorkspaceService(IApplicationDbContext db) : IComplaintWorkspaceService
+public sealed class ComplaintWorkspaceService(IApplicationDbContext db, IOptions<ReportingOptions> reporting) : IComplaintWorkspaceService
 {
     public async Task<ServiceResult> GetQueueAsync(RequestContext ctx, int organizationId, ComplaintCohortFilters filters, string? search, string? focus, string? sort, int? page, DateOnly? from, DateOnly? to, CancellationToken ct)
     {
@@ -63,14 +64,15 @@ public sealed class ComplaintWorkspaceService(IApplicationDbContext db) : ICompl
         if (search?.Trim() is { Length: > 0 } term)
             visible = visible.Where(c => c.Subject.Contains(term) || (c.PublicReference != null && c.PublicReference.Contains(term)));
         visible = filters.Apply(visible);
+        var zone = ReportingTime.Zone(reporting.Value);
         if (from is DateOnly firstDay)
         {
-            var start = firstDay.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            var start = ReportingTime.LocalMidnightUtc(firstDay, zone);
             visible = visible.Where(c => c.SubmittedAt >= start);
         }
         if (to is DateOnly lastDay)
         {
-            var end = lastDay.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            var end = ReportingTime.LocalMidnightUtc(lastDay.AddDays(1), zone);
             visible = visible.Where(c => c.SubmittedAt < end);
         }
 

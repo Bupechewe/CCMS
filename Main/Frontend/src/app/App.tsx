@@ -6,9 +6,11 @@ import {
   ClipboardList,
   ClipboardPlus,
   LayoutDashboard,
+  ChevronDown,
   LogOut,
-  Menu,
+  Menu as MenuIcon,
   Settings,
+  UserRound,
   X,
 } from 'lucide-react'
 import {
@@ -21,7 +23,8 @@ import {
 } from 'react-router'
 import { AuthProvider } from '../stores/auth/AuthContext'
 import { QueryProvider } from './QueryProvider'
-import { ConfirmProvider, useConfirm } from '../components/ui'
+import { ConfirmProvider, Menu, TabLinks, useConfirm } from '../components/ui'
+import { useUnreadCount } from '../hooks/useUnreadCount'
 import ProtectedRoute from '../features/auth/ProtectedRoute'
 import { useAuth } from '../stores/auth/useAuth'
 import { OrganizationProvider } from '../stores/organizations/OrganizationProvider'
@@ -71,12 +74,15 @@ function AppShell() {
       return
     }
     menuWasOpen.current = true
-    closeMenuButton.current?.focus()
+    const focusFrame = requestAnimationFrame(() => closeMenuButton.current?.focus())
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setMobileMenuOpen(false)
     }
     document.addEventListener('keydown', closeOnEscape)
-    return () => document.removeEventListener('keydown', closeOnEscape)
+    return () => {
+      cancelAnimationFrame(focusFrame)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
   }, [mobileMenuOpen])
 
   const [switchError, setSwitchError] = useState(false)
@@ -90,7 +96,7 @@ function AppShell() {
     isSwitching,
     selectOrganization,
   } = useActiveOrganization()
-  const { signOut } = useAuth()
+  const { signOut, user } = useAuth()
   const confirm = useConfirm()
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
@@ -106,23 +112,45 @@ function AppShell() {
   const canViewReports = permits('ViewReports', canAdminister(role))
   const canViewQueue = permits('ViewOrganizationComplaints', canAdminister(role) || role === 'member') ||
     permits('ViewAssignedComplaints', role === 'handler')
-  const navigation = [
-    { label: role === 'handler' ? 'My dashboard' : 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-    ...(canViewQueue ? [{ label: role === 'handler' ? 'Assigned complaints' : 'Complaints', path: '/complaints', icon: ClipboardList }] : []),
-    ...(role === 'handler' ? [{ label: 'Work history', path: '/work-history', icon: ClipboardList }] : []),
-    { label: 'My complaints', path: '/my-complaints', icon: ClipboardList },
-    ...(activeOrganization?.allowRegisteredSubmissions && role !== 'none' ? [
-      { label: 'Submit complaint', path: `/public/organizations/${encodeURIComponent(activeOrganization.slug)}`, icon: ClipboardPlus },
-    ] : []),
-    ...(role !== 'none' ? [{ label: 'Notifications', path: '/notifications', icon: Bell }] : []),
-    ...(canViewReports ? [
-      { label: 'Analytics', path: '/analytics', icon: BarChart3 },
-      { label: 'Reports', path: '/reports', icon: BarChart3 },
-    ] : []),
-    ...(administer ? [{ label: 'Settings', path: '/settings', icon: Settings }] : []),
-    { label: 'Account', path: '/account', icon: Settings },
-    { label: 'Track complaint', path: '/track', icon: ClipboardList },
+  const navigation: Array<{ group: string; items: Array<{ label: string; path: string; icon: typeof Settings }> }> = [
+    {
+      group: 'Work',
+      items: [
+        { label: role === 'handler' ? 'My dashboard' : 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+        ...(canViewQueue ? [{ label: role === 'handler' ? 'Assigned complaints' : 'Complaints', path: '/complaints', icon: ClipboardList }] : []),
+        ...(role === 'handler' ? [{ label: 'Work history', path: '/work-history', icon: ClipboardList }] : []),
+      ],
+    },
+    {
+      group: 'My complaints',
+      items: [
+        { label: 'My complaints', path: '/my-complaints', icon: ClipboardList },
+        ...(activeOrganization?.allowRegisteredSubmissions && role !== 'none' ? [
+          { label: 'Submit complaint', path: `/public/organizations/${encodeURIComponent(activeOrganization.slug)}`, icon: ClipboardPlus },
+        ] : []),
+        { label: 'Track complaint', path: '/track', icon: ClipboardList },
+      ],
+    },
+    ...(canViewReports ? [{
+      group: 'Insights',
+      items: [
+        { label: 'Analytics', path: '/analytics', icon: BarChart3 },
+        { label: 'Reports', path: '/reports', icon: BarChart3 },
+      ],
+    }] : []),
+    ...(administer ? [{ group: 'Settings', items: [{ label: 'Settings', path: '/settings', icon: Settings }] }] : []),
   ]
+  const settingsTabs = [
+    { to: '/settings/setup', label: 'Setup' },
+    { to: '/settings/profile', label: 'Profile' },
+    { to: '/settings', label: 'Members', end: true },
+    { to: '/settings/priorities', label: 'Priorities' },
+    { to: '/settings/configuration', label: 'Configuration' },
+    { to: '/settings/workflows', label: 'Workflows' },
+  ]
+  const onSettingsPage = administer && settingsTabs.some((tab) => tab.to === pathname)
+  const unread = useUnreadCount(role !== 'none' ? activeOrganization?.id : undefined, pathname)
+  const initials = (user?.fullName ?? '?').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join('')
 
   async function switchOrganization(id: number) {
     if (id === activeOrganization?.id) return
@@ -161,49 +189,38 @@ function AppShell() {
   return (
     <div className="workspace-shell min-h-screen text-slate-900">
       <a className="workspace-skip" href="#main-content">Skip to main content</a>
-      {mobileMenuOpen && (
-        <button
-          type="button"
-          className="fixed inset-0 z-30 bg-slate-950/50 lg:hidden"
-          aria-label="Close navigation"
-          onClick={() => setMobileMenuOpen(false)}
-        />
-      )}
+      <button
+        type="button"
+        tabIndex={mobileMenuOpen ? 0 : -1}
+        aria-hidden={!mobileMenuOpen}
+        className={`fixed inset-0 z-30 bg-slate-950/50 transition-opacity duration-200 lg:hidden ${mobileMenuOpen ? 'opacity-100' : 'pointer-events-none invisible opacity-0'}`}
+        aria-label="Close navigation"
+        onClick={() => setMobileMenuOpen(false)}
+      />
 
       <aside
         id="primary-navigation"
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform lg:translate-x-0 ${
-          mobileMenuOpen ? 'visible translate-x-0' : 'invisible -translate-x-full lg:visible'
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col overflow-y-auto border-r border-line bg-white duration-200 lg:translate-x-0 ${
+          mobileMenuOpen ? 'visible translate-x-0 transition-transform' : 'invisible -translate-x-full transition-[transform,visibility] lg:visible'
         }`}
       >
-        <div className="flex h-20 items-center justify-between border-b border-slate-100 px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--ccms-navy)] text-white">
-              <ClipboardList size={22} aria-hidden="true" />
-            </div>
-            <div>
-              <div className="text-base font-bold tracking-tight">CCMS</div>
-              <div className="text-xs text-slate-500">
-                Complaint Management
-              </div>
-            </div>
-          </div>
-
+        <div className="flex h-16 items-center justify-between px-5">
+          <strong className="text-lg text-primary">CCMS</strong>
           <button
             ref={closeMenuButton}
             type="button"
-            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden"
+            className="ui-button ui-button-secondary lg:hidden"
             aria-label="Close menu"
             onClick={() => setMobileMenuOpen(false)}
           >
-            <X size={20} />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="border-b border-slate-100 px-4 py-4 md:hidden">
+        <div className="border-b border-line px-4 pb-4 md:hidden">
           <label
             htmlFor="mobile-active-organization"
-            className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500"
+            className="mb-2 block text-xs font-semibold uppercase tracking-wide text-muted"
           >
             Active organization
           </label>
@@ -215,7 +232,7 @@ function AppShell() {
                 value={activeOrganization.id}
                 onChange={(event) => void switchOrganization(Number(event.target.value))}
                 disabled={organizations.length <= 1 || isSwitching}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-70"
+                className="form-input"
               >
                 {organizations.map((organization) => (
                   <option key={organization.id} value={organization.id}>
@@ -223,100 +240,96 @@ function AppShell() {
                   </option>
                 ))}
               </select>
-
-              <p className="mt-2 text-xs text-slate-500">
-                {workspaceRoleLabel[role]}
-              </p>
+              <p className="mt-2 text-xs text-muted">{workspaceRoleLabel[role]}</p>
             </>
           ) : (
-            <p className="text-sm text-slate-500">
-              No active organization
-            </p>
+            <p className="text-sm text-muted">No active organization</p>
           )}
         </div>
 
-        <nav aria-label="Main navigation" className="flex-1 space-y-1 px-3 py-6">
-          {navigation.map(({ label, path, icon: Icon }) => (
-            <NavLink
-              key={path}
-              to={path}
-              onClick={() => setMobileMenuOpen(false)}
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-[var(--ccms-blue-tint)] text-[var(--ccms-navy)]'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`
-              }
-            >
-              <Icon size={19} aria-hidden="true" />
-              {label}
-            </NavLink>
+        <nav aria-label="Main navigation" className="flex-1 px-3 py-3">
+          {navigation.map((group) => (
+            <div key={group.group}>
+              <p className="px-3 pb-1 pt-3 text-[0.6875rem] font-bold uppercase tracking-wider text-muted">{group.group}</p>
+              <div className="grid gap-1">
+                {group.items.map(({ label, path, icon: Icon }) => (
+                  <NavLink
+                    key={path}
+                    to={path}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex min-h-11 items-center gap-3 rounded-[var(--radius-control)] px-3 text-sm font-semibold transition-colors duration-150 ${
+                        isActive ? 'bg-tint text-primary' : 'text-[#3d5265] hover:bg-surface'
+                      }`
+                    }
+                  >
+                    <Icon size={19} aria-hidden="true" />
+                    {label}
+                  </NavLink>
+                ))}
+              </div>
+            </div>
           ))}
         </nav>
-
       </aside>
 
       <div className="min-h-screen lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-20 items-center justify-between border-b border-slate-200 bg-white/95 px-5 backdrop-blur sm:px-8">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-2 border-b border-line bg-white px-3 sm:px-7">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               ref={menuButton}
               type="button"
-              className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 lg:hidden"
+              className="ui-button ui-button-secondary lg:hidden"
               aria-label="Open navigation"
               aria-expanded={mobileMenuOpen}
               aria-controls="primary-navigation"
               onClick={() => setMobileMenuOpen(true)}
             >
-              <Menu size={22} />
+              <MenuIcon size={20} aria-hidden="true" />
             </button>
-
-            <div>
-              <p className="text-sm font-semibold text-slate-900">
-                Complaint Management System
-              </p>
-              <p className="text-xs text-slate-500">
-                {workspaceRoleLabel[role]}
-              </p>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-primary">{activeOrganization?.name ?? 'Complaint Management System'}</p>
+              <p className="text-xs text-muted">{workspaceRoleLabel[role]}</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            {activeOrganization && (
+          <div className="flex items-center gap-2">
+            {activeOrganization && organizations.length > 1 && (
               <div className="hidden min-w-0 items-center gap-2 md:flex">
-                <label htmlFor="active-organization" className="sr-only">
-                  Active organization
-                </label>
+                <label htmlFor="active-organization" className="sr-only">Active organization</label>
                 <select
                   id="active-organization"
                   value={activeOrganization.id}
                   onChange={(event) => void switchOrganization(Number(event.target.value))}
-                  disabled={organizations.length <= 1 || isSwitching}
-                  className="max-w-48 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-70"
+                  disabled={isSwitching}
+                  className="form-input max-w-52"
                 >
                   {organizations.map((organization) => (
-                    <option key={organization.id} value={organization.id}>
-                      {organization.name}
-                    </option>
+                    <option key={organization.id} value={organization.id}>{organization.name}</option>
                   ))}
                 </select>
               </div>
             )}
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              disabled={signOutState === 'pending'}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              <LogOut size={17} aria-hidden="true" />
-              <span className="hidden sm:inline">Sign out</span>
-              <span className="sr-only sm:hidden">Sign out</span>
-            </button>
+            {role !== 'none' && (
+              <NavLink to="/notifications" className="ui-button ui-button-secondary relative px-3" aria-label={`Notifications, ${unread} unread`}>
+                <Bell size={20} aria-hidden="true" />
+                {unread > 0 && <span className="absolute -right-1.5 -top-1.5 min-w-5 rounded-full bg-danger px-1 text-center text-xs font-bold leading-5 text-white" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+              </NavLink>
+            )}
+            <Menu
+              label="Account menu"
+              trigger={<><span className="flex h-7 w-7 items-center justify-center rounded-full bg-tint text-xs font-bold text-primary" aria-hidden="true">{initials || <UserRound size={14} />}</span><ChevronDown size={16} aria-hidden="true" /></>}
+              heading={<><strong className="block text-sm text-ink">{user?.fullName}</strong><span className="text-xs text-muted">{workspaceRoleLabel[role]}</span></>}
+              actions={[
+                { label: 'Account', icon: <Settings size={17} aria-hidden="true" />, onSelect: () => void navigate('/account') },
+                { label: signOutState === 'pending' ? 'Signing out…' : 'Sign out', icon: <LogOut size={17} aria-hidden="true" />, onSelect: () => void handleSignOut() },
+              ]}
+            />
           </div>
         </header>
 
-        <main id="main-content" tabIndex={-1} className="px-5 py-8 sm:px-8 lg:py-10">
+        <main id="main-content" tabIndex={-1} className="px-4 py-6 sm:px-7 lg:py-8">
+          {onSettingsPage && <div className="workspace mb-5"><TabLinks tabs={settingsTabs} current={pathname} label="Settings sections" /></div>}
           <Suspense fallback={<div role="status" className="py-12 text-center text-sm text-slate-500">Loading page...</div>}>
             {switchError && <p role="alert" className="workspace-error mb-4">Unable to switch organizations. Check that you still have access and try again.</p>}
             {signOutState === 'failed' && <p role="alert" className="workspace-error mb-4">Unable to revoke your sessions. Try signing out again.</p>}

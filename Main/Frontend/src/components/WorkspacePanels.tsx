@@ -5,6 +5,8 @@ import { priorityLabel, type PriorityOption } from '../api/organization-profile'
 import type { PersonalComplaint, WorkItem } from '../api/workspace'
 
 import { formatWorkspaceDate, parseWorkspaceDate } from './workspaceDate'
+import { usePageTitle } from './ui/usePageTitle'
+import { shortReference } from './ui/reference'
 
 export function DashboardHeader({ title, context, description, children }: {
   title: string
@@ -12,6 +14,7 @@ export function DashboardHeader({ title, context, description, children }: {
   description: string
   children?: ReactNode
 }) {
+  usePageTitle(title)
   return (
     <header className="workspace-heading">
       <div>
@@ -74,7 +77,7 @@ export function QueueRows({ items, mode = 'staff', asOf = new Date().toISOString
         return <li key={item.id}>
           <div className="min-w-0">
             <Link className="workspace-record-link" to={`/complaints/${item.id}`}>{item.subject}</Link>
-            <p className="workspace-reference">{item.publicReference ?? `Complaint #${item.id}`}</p>
+            <p className="workspace-reference" title={item.publicReference ?? undefined}>{item.publicReference ? shortReference(item.publicReference) : `Complaint #${item.id}`}</p>
             <p className="workspace-meta">
               {mode === 'handler' ? (item.assignedAt ? `Assigned ${formatWorkspaceDate(item.assignedAt)}` : 'Assignment date unavailable') : item.assignedTo ?? 'Unassigned'}
               {' · '}{item.updatedAt ? `Updated ${formatWorkspaceDate(item.updatedAt)}` : `Submitted ${formatWorkspaceDate(item.submittedAt)}`}
@@ -105,7 +108,7 @@ export function PersonalRows({ items }: { items: PersonalComplaint[] }) {
             {item.reference ? (
               <Link className="workspace-record-link" to={`/public/complaints/${encodeURIComponent(item.reference)}/track?mode=registered`}>{item.subject}</Link>
             ) : <p className="workspace-record-link">{item.subject}</p>}
-            {item.reference && <p className="workspace-reference">{item.reference}</p>}
+            {item.reference && <p className="workspace-reference" title={item.reference}>{shortReference(item.reference)}</p>}
             <p className="workspace-meta">{item.organization} · Submitted {formatWorkspaceDate(item.submittedAt)}</p>
           </div>
           <div className="workspace-row-state">

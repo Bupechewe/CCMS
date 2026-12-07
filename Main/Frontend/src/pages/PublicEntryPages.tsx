@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { usePageTitle } from '../components/ui/usePageTitle'
 import { ArrowRight, Building2, ClipboardList, KeyRound, MailPlus, MessageSquareText } from 'lucide-react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { useAuth } from '../stores/auth/useAuth'
@@ -10,6 +11,7 @@ export function PublicHomeLink() {
 }
 
 export function PublicLandingPage() {
+  usePageTitle('Complaint management')
   const { isAuthenticated } = useAuth()
   return <div className="min-h-screen bg-slate-50 text-slate-900">
     <header className="border-b border-slate-200 bg-white">
@@ -52,6 +54,7 @@ export function PublicLandingPage() {
 }
 
 export function CreateOrganizationEntryPage() {
+  usePageTitle('Create an organization')
   const { isAuthenticated } = useAuth()
   if (isAuthenticated) return <Navigate to="/organizations/new" replace />
   const state = { returnTo: '/organizations/new' }
@@ -83,6 +86,7 @@ function portalSlug(input: string) {
 }
 
 export function ComplaintPortalEntryPage() {
+  usePageTitle('Submit a complaint')
   const [address, setAddress] = useState('')
   const [invalid, setInvalid] = useState(false)
   const navigate = useNavigate()

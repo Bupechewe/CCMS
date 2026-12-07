@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { usePageTitle } from '../components/ui/usePageTitle'
 import axios from 'axios'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowRight, ClipboardList, LockKeyhole, Mail } from 'lucide-react'
@@ -42,6 +43,7 @@ function getLoginError(error: unknown): string {
 }
 
 export default function LoginPage({ embedded = false }: { embedded?: boolean }) {
+  usePageTitle(embedded ? undefined : 'Sign in')
   const [serverError, setServerError] = useState<string | null>(null)
   const navigate = useNavigate()
   const locationState = useLocation().state as { returnTo?: unknown; from?: unknown } | null

@@ -1,10 +1,10 @@
 import { useState } from 'react'
+import { ReferenceCode, Tabs, usePageTitle } from '../components/ui'
 import { useQueryClient } from '@tanstack/react-query'
 import axios from 'axios'
 import {
   AlertCircle,
   ArrowLeft,
-  MessageSquare,
   Send,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router'
@@ -23,12 +23,14 @@ import ComplaintActivity from '../components/ComplaintActivity'
 import ComplaintAttachments from '../components/ComplaintAttachments'
 import ComplaintAssignment from '../components/ComplaintAssignment'
 
+import { DEFAULT_TIME_ZONE } from '../config/timeZone'
+
 function formatDate(value: string | null): string {
   if (!value) return 'Not recorded'
   const date = new Date(value)
   return Number.isNaN(date.getTime())
     ? 'Unavailable'
-    : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+    : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: DEFAULT_TIME_ZONE }).format(date)
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -73,6 +75,8 @@ function ComplaintDetail({ complaintId }: { complaintId: number }) {
   const [targetStateId, setTargetStateId] = useState('')
   const [statusReason, setStatusReason] = useState('')
   const [resolutionSummary, setResolutionSummary] = useState('')
+  const [tabId, setTabId] = useState('conversation')
+  usePageTitle(detail.data?.subject ?? 'Complaint')
 
   if (!validId) {
     return <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-red-700">Invalid complaint identifier.</div>
@@ -144,39 +148,95 @@ function ComplaintDetail({ complaintId }: { complaintId: number }) {
     })
   }
 
+  const detailTabs = [
+    { id: 'conversation', label: 'Conversation' },
+    ...(activeOrganization ? [{ id: 'files', label: 'Files' }] : []),
+    ...(activeOrganization && complaint.canWriteStaffMessages ? [{ id: 'history', label: 'History' }] : []),
+  ]
+  const currentTab = detailTabs.some((tab) => tab.id === tabId) ? tabId : 'conversation'
+  const reference = complaint.publicReference ?? `Complaint #${complaint.id}`
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <Link to={personal ? '/my-complaints' : '/complaints'} className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-link-hover">
+    <div className="workspace">
+      <Link to={personal ? '/my-complaints' : '/complaints'} className="workspace-link">
         <ArrowLeft size={16} aria-hidden="true" /> Back to complaints
       </Link>
 
-      <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium text-link">{complaint.publicReference ?? `Complaint #${complaint.id}`}</p>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">{complaint.subject}</h1>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{complaint.status}</span>
-            <span className={`workspace-priority workspace-priority-${complaint.priority.toLowerCase()}`}>{priorityLabel(priorityOptions.data, complaint.priority)}</span>
-          </div>
+      <header className="workspace-heading">
+        <div>
+          <p className="workspace-heading-context">
+            {complaint.publicReference ? <ReferenceCode reference={complaint.publicReference} /> : reference}
+            <span> · Submitted {formatDate(complaint.submittedAt)}</span>
+          </p>
+          <h1>{complaint.subject}</h1>
         </div>
-        <p className="mt-5 max-w-4xl whitespace-pre-wrap text-sm leading-6 text-slate-600">{complaint.description}</p>
-        <dl className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div><dt className="text-xs font-semibold uppercase text-slate-500">Submitted</dt><dd className="mt-1 text-sm text-slate-800">{formatDate(complaint.submittedAt)}</dd></div>
-          <div><dt className="text-xs font-semibold uppercase text-slate-500">Assigned to</dt><dd className="mt-1 text-sm text-slate-800">{complaint.assignedTo ?? 'Unassigned'}</dd></div>
-          <div><dt className="text-xs font-semibold uppercase text-slate-500">Workflow state</dt><dd className="mt-1 text-sm text-slate-800">{complaint.workflowState ?? 'Unconfigured'}</dd></div>
-          <div><dt className="text-xs font-semibold uppercase text-slate-500">Last updated</dt><dd className="mt-1 text-sm text-slate-800">{formatDate(complaint.updatedAt)}</dd></div>
-        </dl>
       </header>
 
-      {(complaint.canChangePriority || complaint.canTransition) && (
-        <section className="grid gap-6 lg:grid-cols-2">
-          {complaint.canChangePriority && <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="font-semibold text-slate-900">Change priority</h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <section className="ui-card detail-summary" aria-label="Complaint summary">
+        <dl className="detail-facts">
+          <div><dt>Status</dt><dd><span className="ui-badge">{complaint.status}</span></dd></div>
+          <div><dt>Priority</dt><dd><span className={`workspace-priority workspace-priority-${complaint.priority.toLowerCase()}`}>{priorityLabel(priorityOptions.data, complaint.priority)}</span></dd></div>
+          <div><dt>Assigned to</dt><dd>{complaint.assignedTo ?? 'Unassigned'}</dd></div>
+          <div><dt>Workflow state</dt><dd>{complaint.workflowState ?? 'Unconfigured'}</dd></div>
+          <div><dt>Last updated</dt><dd>{formatDate(complaint.updatedAt)}</dd></div>
+        </dl>
+        <p className="detail-description">{complaint.description}</p>
+      </section>
+
+      <div className="detail-layout">
+        <section className="ui-card detail-main" aria-label="Complaint conversation, files and history">
+          <Tabs tabs={detailTabs} value={currentTab} onChange={setTabId} label="Complaint sections" />
+
+          {currentTab === 'conversation' && <div role="tabpanel" aria-label="Conversation" className="detail-panel">
+            <h2 className="sr-only">Communication</h2>
+            {messages.isPending ? <p role="status" className="workspace-meta">Loading messages...</p> : messages.isError ? <p role="alert" className="workspace-error">Unable to load communication.</p> : messages.data.length === 0 ? <p className="workspace-empty">No communication recorded.</p> : (
+              <ol className="detail-messages">{messages.data.map((message) => (
+                <li key={message.id} className={message.messageType === 'InternalNote' ? 'detail-message detail-message-internal' : 'detail-message'}>
+                  <div className="detail-message-head"><strong>{message.author ?? 'Guest or complainant'}</strong><span>{message.messageType === 'InternalNote' ? 'Internal note · staff only' : message.messageType === 'PublicReply' ? 'Public reply' : 'Complainant response'} · {formatDate(message.createdAt)}</span></div>
+                  <p>{message.body}</p>
+                </li>
+              ))}</ol>
+            )}
+
+            {selectedMessageType && <div className="detail-compose">
+              <label htmlFor="messageType" className="detail-label">Message type</label>
+              <select id="messageType" value={selectedMessageType} onChange={(event) => setMessageType(event.target.value as MessageType)} className="form-input max-w-sm">
+                {messageTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+              </select>
+              <label htmlFor="messageBody" className="detail-label">Message</label>
+              <textarea id="messageBody" value={messageBody} onChange={(event) => setMessageBody(event.target.value)} maxLength={5000} className="form-input min-h-28" />
+              {createMessage.isError && <p role="alert" className="workspace-error">{errorMessage(createMessage.error, 'Unable to send message.')}</p>}
+              <button type="button" onClick={submitMessage} disabled={!messageBody.trim() || createMessage.isPending} className="primary-button">{createMessage.isPending ? 'Sending...' : 'Send message'}<Send size={16} aria-hidden="true" /></button>
+            </div>}
+          </div>}
+
+          {currentTab === 'files' && activeOrganization && <div role="tabpanel" aria-label="Files" className="detail-panel">
+            <ComplaintAttachments
+              scope={{ kind: 'staff', organizationId: activeOrganization.id, complaintId }}
+              canManageInternal={complaint.canWriteStaffMessages}
+              onChanged={() => void queryClient.invalidateQueries({
+                queryKey: ['organization', activeOrganization.id, 'complaint-activity', complaintId],
+              })}
+            />
+          </div>}
+
+          {currentTab === 'history' && activeOrganization && complaint.canWriteStaffMessages && <div role="tabpanel" aria-label="History" className="detail-panel">
+            <ComplaintActivity organizationId={activeOrganization.id} complaintId={complaintId} />
+          </div>}
+
+          {personal && complaint.publicReference && (
+            <Link className="workspace-link" to={`/public/complaints/${encodeURIComponent(complaint.publicReference)}/track?mode=registered`}>
+              View public updates and replies
+            </Link>
+          )}
+        </section>
+
+        <aside className="detail-actions" aria-label="Actions">
+          {complaint.canChangePriority && <div className="ui-card detail-action-card">
+            <h2>Change priority</h2>
+            <div className="detail-stack">
               <div>
-                <label htmlFor="priority" className="mb-2 block text-sm font-medium text-slate-700">Priority</label>
+                <label htmlFor="priority" className="detail-label">Priority</label>
                 <select id="priority" value={selectedPriority?.priority ?? ''} onChange={(event) => setPriority(event.target.value)}
                   disabled={priorityOptions.isError || availablePriorities.length === 0 || updatePriority.isPending}
                   aria-describedby={selectedPriority?.description ? 'priority-description' : undefined} className="form-input">
@@ -186,102 +246,58 @@ function ComplaintDetail({ complaintId }: { complaintId: number }) {
                 {selectedPriority?.description && <p id="priority-description" className="workspace-meta mt-1">{selectedPriority.description}</p>}
               </div>
               <div>
-                <label htmlFor="priorityReason" className="mb-2 block text-sm font-medium text-slate-700">Reason</label>
+                <label htmlFor="priorityReason" className="detail-label">Reason</label>
                 <input id="priorityReason" value={priorityReason} onChange={(event) => setPriorityReason(event.target.value)} className="form-input" maxLength={500} />
               </div>
             </div>
-            {updatePriority.isError && <p role="alert" className="mt-3 text-sm text-red-600">{errorMessage(updatePriority.error, 'Unable to change priority.')}</p>}
+            {updatePriority.isError && <p role="alert" className="workspace-error">{errorMessage(updatePriority.error, 'Unable to change priority.')}</p>}
             {priorityOptions.isError
-              ? <p role="alert" className="workspace-error mt-3">Unable to load priority options. <button type="button" className="workspace-link" onClick={() => void priorityOptions.refetch()}>Retry</button></p>
-              : priorityOptions.isPending ? <p role="status" className="workspace-meta mt-3">Loading priority options…</p>
-                : !availablePriorities.length && <p className="workspace-meta mt-3">No other priorities are available.</p>}
-            <button type="button" onClick={submitPriority} disabled={!selectedPriority || priorityOptions.isError || updatePriority.isPending} className="primary-button mt-4">{updatePriority.isPending ? 'Saving...' : 'Update priority'}</button>
+              ? <p role="alert" className="workspace-error">Unable to load priority options. <button type="button" className="workspace-link" onClick={() => void priorityOptions.refetch()}>Retry</button></p>
+              : priorityOptions.isPending ? <p role="status" className="workspace-meta">Loading priority options…</p>
+                : !availablePriorities.length && <p className="workspace-meta">No other priorities are available.</p>}
+            <button type="button" onClick={submitPriority} disabled={!selectedPriority || priorityOptions.isError || updatePriority.isPending} className="primary-button">{updatePriority.isPending ? 'Saving...' : 'Update priority'}</button>
           </div>}
 
-          {complaint.canTransition && <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="font-semibold text-slate-900">Workflow action</h2>
+          {complaint.canTransition && <div className="ui-card detail-action-card">
+            <h2>Workflow action</h2>
             {complaint.allowedTransitions.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-600">There are no available transitions for this complaint.</p>
+              <p className="workspace-meta">There are no available transitions for this complaint.</p>
             ) : (
               <>
-                <div className="mt-4 grid gap-3">
+                <div className="detail-stack">
                   <div>
-                    <label htmlFor="targetStatus" className="mb-2 block text-sm font-medium text-slate-700">Target workflow state</label>
+                    <label htmlFor="targetStatus" className="detail-label">Target workflow state</label>
                     <select id="targetStatus" value={targetStateId} onChange={(event) => setTargetStateId(event.target.value)} className="form-input">
                       <option value="">Select a state</option>
                       {complaint.allowedTransitions.map((option) => <option key={option.stateId} value={option.stateId}>{option.name}</option>)}
                     </select>
                   </div>
-                  {needsResolution && <div><label htmlFor="resolutionSummary" className="mb-2 block text-sm font-medium text-slate-700">Resolution summary (required)</label><textarea id="resolutionSummary" value={resolutionSummary} onChange={(event) => setResolutionSummary(event.target.value)} className="form-input min-h-24" maxLength={4000} required /></div>}
-                  <div><label htmlFor="statusReason" className="mb-2 block text-sm font-medium text-slate-700">{needsReason ? 'Reason for reopening (required)' : 'Reason (optional)'}</label><input id="statusReason" value={statusReason} onChange={(event) => setStatusReason(event.target.value)} className="form-input" maxLength={500} required={needsReason} /></div>
+                  {needsResolution && <div><label htmlFor="resolutionSummary" className="detail-label">Resolution summary (required)</label><textarea id="resolutionSummary" value={resolutionSummary} onChange={(event) => setResolutionSummary(event.target.value)} className="form-input min-h-24" maxLength={4000} required /></div>}
+                  <div><label htmlFor="statusReason" className="detail-label">{needsReason ? 'Reason for reopening (required)' : 'Reason (optional)'}</label><input id="statusReason" value={statusReason} onChange={(event) => setStatusReason(event.target.value)} className="form-input" maxLength={500} required={needsReason} /></div>
                 </div>
-                <button type="button" onClick={submitStatus} disabled={!transition || (needsReason && !statusReason.trim()) || (needsResolution && !resolutionSummary.trim()) || updateStatus.isPending} className="primary-button mt-4">
+                <button type="button" onClick={submitStatus} disabled={!transition || (needsReason && !statusReason.trim()) || (needsResolution && !resolutionSummary.trim()) || updateStatus.isPending} className="primary-button">
                   {updateStatus.isPending ? 'Applying...' : 'Apply action'}
                 </button>
               </>
             )}
-            {updateStatus.isError && <p role="alert" className="mt-3 text-sm text-red-600">{errorMessage(updateStatus.error, 'Unable to change workflow state.')}</p>}
+            {updateStatus.isError && <p role="alert" className="workspace-error">{errorMessage(updateStatus.error, 'Unable to change workflow state.')}</p>}
           </div>}
-        </section>
-      )}
 
-      <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 px-6 py-5"><h2 className="flex items-center gap-2 font-semibold text-slate-900"><MessageSquare size={18} aria-hidden="true" />Communication</h2></div>
-        <div className="px-6 py-5">
-          {messages.isPending ? <p role="status" className="text-sm text-slate-500">Loading messages...</p> : messages.isError ? <p role="alert" className="text-sm text-red-600">Unable to load communication.</p> : messages.data.length === 0 ? <p className="text-sm text-slate-500">No communication recorded.</p> : (
-            <ol className="space-y-4">{messages.data.map((message) => (
-              <li key={message.id} className={message.messageType === 'InternalNote' ? 'rounded-xl border border-amber-200 bg-amber-50 p-4' : 'rounded-xl border border-slate-200 p-4'}>
-                <div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-semibold text-slate-800">{message.author ?? 'Guest or complainant'}</p><p className="text-xs text-slate-500">{message.messageType === 'InternalNote' ? 'Internal note · staff only' : message.messageType === 'PublicReply' ? 'Public reply' : 'Complainant response'} · {formatDate(message.createdAt)}</p></div>
-                <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">{message.body}</p>
-              </li>
-            ))}</ol>
+          {activeOrganization && (
+            <ComplaintAssignment
+              organizationId={activeOrganization.id}
+              complaintId={complaintId}
+              assignedToUserId={complaint.assignedToUserId}
+              assignedTo={complaint.assignedTo}
+              canManage={complaint.canAssign}
+              onChanged={() => {
+                void detail.refetch()
+                void queryClient.invalidateQueries({ queryKey: ['organization', activeOrganization.id] })
+              }}
+            />
           )}
-
-          {selectedMessageType && <div className="mt-6 border-t border-slate-100 pt-5">
-            <label htmlFor="messageType" className="mb-2 block text-sm font-medium text-slate-700">Message type</label>
-            <select id="messageType" value={selectedMessageType} onChange={(event) => setMessageType(event.target.value as MessageType)} className="form-input max-w-xs">
-              {messageTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
-            </select>
-            <label htmlFor="messageBody" className="mt-4 mb-2 block text-sm font-medium text-slate-700">Message</label>
-            <textarea id="messageBody" value={messageBody} onChange={(event) => setMessageBody(event.target.value)} maxLength={5000} className="form-input min-h-28" />
-            {createMessage.isError && <p role="alert" className="mt-3 text-sm text-red-600">{errorMessage(createMessage.error, 'Unable to send message.')}</p>}
-            <button type="button" onClick={submitMessage} disabled={!messageBody.trim() || createMessage.isPending} className="primary-button mt-4">{createMessage.isPending ? 'Sending...' : 'Send message'}<Send size={16} aria-hidden="true" /></button>
-          </div>}
-        </div>
-      </section>
-
-      {activeOrganization && complaint.canWriteStaffMessages && (
-        <ComplaintActivity organizationId={activeOrganization.id} complaintId={complaintId} />
-      )}
-      {personal && complaint.publicReference && (
-        <Link className="workspace-link" to={`/public/complaints/${encodeURIComponent(complaint.publicReference)}/track?mode=registered`}>
-          View public updates and replies
-        </Link>
-      )}
-
-      {activeOrganization && (
-        <ComplaintAssignment
-          organizationId={activeOrganization.id}
-          complaintId={complaintId}
-          assignedToUserId={complaint.assignedToUserId}
-          assignedTo={complaint.assignedTo}
-          canManage={complaint.canAssign}
-          onChanged={() => {
-            void detail.refetch()
-            void queryClient.invalidateQueries({ queryKey: ['organization', activeOrganization.id] })
-          }}
-        />
-      )}
-
-      {activeOrganization && (
-        <ComplaintAttachments
-          scope={{ kind: 'staff', organizationId: activeOrganization.id, complaintId }}
-          canManageInternal={complaint.canWriteStaffMessages}
-          onChanged={() => void queryClient.invalidateQueries({
-            queryKey: ['organization', activeOrganization.id, 'complaint-activity', complaintId],
-          })}
-        />
-      )}
+        </aside>
+      </div>
     </div>
   )
 }

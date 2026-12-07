@@ -1,4 +1,5 @@
 import { ArrowLeft, CircleAlert, LockKeyhole, SearchX } from 'lucide-react'
+import { usePageTitle } from '../components/ui/usePageTitle'
 import { Link } from 'react-router'
 
 export type ErrorKind = 'not-found' | 'access-denied' | 'general-error'
@@ -14,6 +15,7 @@ export default function ErrorPage({
   title,
   message,
 }: Props) {
+  usePageTitle(title ?? (kind === 'not-found' ? 'Page not found' : kind === 'access-denied' ? 'Access denied' : 'Something went wrong'))
   const content = {
     'not-found': {
       icon: SearchX,

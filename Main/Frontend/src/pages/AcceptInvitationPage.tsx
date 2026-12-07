@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { usePageTitle } from '../components/ui/usePageTitle'
 import { useQueryClient } from '@tanstack/react-query'
 import axios from 'axios'
 import { ArrowRight } from 'lucide-react'
@@ -23,6 +24,7 @@ function invitationToken(input: string) {
 }
 
 export default function AcceptInvitationPage() {
+  usePageTitle('Accept invitation')
   const { user, isAuthenticated, signOut } = useAuth()
   const queryClient = useQueryClient()
   const [token, setToken] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('token') ?? getPendingInvitation())

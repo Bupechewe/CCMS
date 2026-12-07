@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { usePageTitle } from '../components/ui/usePageTitle'
 import axios from 'axios'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowLeft, ArrowRight, ClipboardList, LockKeyhole } from 'lucide-react'
@@ -44,6 +45,7 @@ function getResetError(error: unknown): string {
 }
 
 export default function ResetPasswordPage() {
+  usePageTitle('Choose a new password')
   const [searchParams] = useSearchParams()
   const userId = searchParams.get('userId')
   const token = searchParams.get('token')

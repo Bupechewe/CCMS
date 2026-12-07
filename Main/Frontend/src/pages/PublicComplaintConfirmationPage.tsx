@@ -1,8 +1,11 @@
 import { ArrowRight, CircleCheck, KeyRound } from 'lucide-react'
+import { usePageTitle } from '../components/ui/usePageTitle'
+import { ReferenceCode } from '../components/ui/ReferenceCode'
 import { Link, useParams } from 'react-router'
 import { readSubmission } from '../api/submission-receipt'
 
 export default function PublicComplaintConfirmationPage() {
+  usePageTitle('Complaint received')
   const { reference } = useParams()
   const receipt = readSubmission(reference)
   const result = receipt?.result
@@ -28,7 +31,7 @@ export default function PublicComplaintConfirmationPage() {
         <p className="mt-2 text-sm leading-6 text-slate-600">Save your complaint reference and any tracking credential securely.</p>
 
         <dl className="mt-6 grid gap-4 rounded-xl bg-slate-50 p-5 text-left sm:grid-cols-2">
-          <div><dt className="text-xs font-semibold uppercase text-slate-500">Public reference</dt><dd className="mt-1 break-all font-semibold text-slate-900">{result.reference}</dd></div>
+          <div><dt className="text-xs font-semibold uppercase text-slate-500">Public reference</dt><dd className="mt-1 break-all font-semibold text-slate-900"><ReferenceCode reference={result.reference} full /></dd></div>
           <div><dt className="text-xs font-semibold uppercase text-slate-500">Submitted</dt><dd className="mt-1 text-sm text-slate-800">{new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(result.submittedAt))}</dd></div>
           <div><dt className="text-xs font-semibold uppercase text-slate-500">Organization</dt><dd className="mt-1 text-sm text-slate-800">{result.organization}</dd></div>
           <div><dt className="text-xs font-semibold uppercase text-slate-500">Current status</dt><dd className="mt-1 text-sm text-slate-800">Submitted</dd></div>
