@@ -94,7 +94,7 @@ A copy of this plan is kept in the project at docs/IMPLEMENTATION-PLAN.md. Both 
 | 0–1. Baseline and urgent fixes | Done, merged (pull request 1) | Security and privacy fixes, test database switch, photo metadata removal, anonymous file names |
 | 1a. Upgrade to .NET 11 | Done, merged (pull request 2) | Passing on .NET 11 and EF Core 11 |
 | 1b. Folder structure | Done, merged | Main/Backend and Main/Frontend, controllers, four layers, split tests, frontend folders. 229 backend tests, lint, build and 13 Vitest tests pass |
-| 1c. Tests and services | In progress | Part 1 (xUnit v3) is done and merged: xunit.v3 4.0.4 with the classic runner, tests green locally and in CI, and CI paths fixed for Main/Backend and Main/Frontend. Part 2 (services) is next, one branch per area, starting with Memberships and ownership. |
+| 1c. Tests and services | Done | Part 1 (xUnit v3 4.0.4, classic runner) and Part 2 (service layer) are both merged. All four areas moved in one branch with all 229 backend tests passing and CI green. Auth, Account and Health controllers stay as controllers because they are identity-bound. |
 | 2–9 | Not started |  |
 
 ## Work plan
@@ -190,14 +190,9 @@ Recheck test.runsettings, the CI test step and dotnet test on .NET 11.
 
 Gate: the same 229 tests pass locally and in CI, with no change in what they check.
 
-**Part 2, service layer.** Controllers hold about 5,900 lines and Application services about 530, so most business rules still sit in controller actions. Move them into Application services, one area per branch, in this order:
+**Part 2, service layer. Done and merged.** Controller logic for memberships and invitations, complaints, attachments, activity, intake, communication, reporting and organization configuration now lives in Application services, delivered as one branch and one merge. A controller keeps only HTTP work: it reads the request, calls a service, and maps the returned result to a status code. Services return a framework-free result type, so Application never depends on the web framework. Routes, status codes and JSON bodies are unchanged. The Auth, Account and Health controllers were deliberately kept as controllers because they are bound to identity and the HTTP pipeline.
 
-1. Memberships and ownership, the most database-heavy area. The owner reviews the service design here before the rest are done.
-2. Complaints: create, assign, status and priority.
-3. Attachments, activity, intake and communication.
-4. Reporting and organization configuration.
-
-A controller keeps only HTTP work: it reads the request, calls a service, and maps the returned result to a status code. Services use IApplicationDbContext and return result types, so Application never depends on the web framework. Routes, responses and rules stay unchanged.
+Gate met: 229 backend tests pass unchanged, the build is clean and CI is green.
 
 Phase 5 builds on these services for consistent errors, validation and idempotency, so this part comes before it.
 
