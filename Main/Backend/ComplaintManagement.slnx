@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="ComplaintManagement.Domain/ComplaintManagement.Domain.csproj" />
+  <Project Path="ComplaintManagement.Application/ComplaintManagement.Application.csproj" />
+  <Project Path="ComplaintManagement.Infrastructure/ComplaintManagement.Infrastructure.csproj" />
+  <Project Path="ComplaintManagement.Api/ComplaintManagement.Api.csproj" />
+  <Project Path="ComplaintManagement.Tests/ComplaintManagement.Tests.csproj" />
+</Solution>

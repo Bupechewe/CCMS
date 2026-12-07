@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ComplaintManagement.Tests" />
+    <!-- Only for the User entity, which extends IdentityUser. No web or database packages. -->
+    <PackageReference Include="Microsoft.Extensions.Identity.Stores" Version="11.0.0" />
+  </ItemGroup>
+
+</Project>
