@@ -94,7 +94,7 @@ A copy of this plan is kept in the project at docs/IMPLEMENTATION-PLAN.md. Both 
 | 0–1. Baseline and urgent fixes | Done, merged (pull request 1) | Security and privacy fixes, test database switch, photo metadata removal, anonymous file names |
 | 1a. Upgrade to .NET 11 | Done, merged (pull request 2) | Passing on .NET 11 and EF Core 11 |
 | 1b. Folder structure | Done, merged | Main/Backend and Main/Frontend, controllers, four layers, split tests, frontend folders. 229 backend tests, lint, build and 13 Vitest tests pass |
-| 1c. Tests and services | In progress | Part 1 (xUnit v3) first, then Part 2 (services), one branch each |
+| 1c. Tests and services | In progress | Part 1 (xUnit v3) is done and merged: xunit.v3 4.0.4 with the classic runner, tests green locally and in CI, and CI paths fixed for Main/Backend and Main/Frontend. Part 2 (services) is next, one branch per area, starting with Memberships and ownership. |
 | 2–9 | Not started |  |
 
 ## Work plan
@@ -178,7 +178,7 @@ This follows the owner's standard layout. Each step is a separate change with th
 
 This follows Phase 1b, which is merged with all 229 backend tests passing. The two parts are separate branches, and each is committed on its own by the owner.
 
-**Part 1, xUnit v3.** The tests use xUnit 2.9.3 today.
+**Part 1, xUnit v3. Done and merged.** The tests now use xunit.v3 4.0.4 with the classic runner, so test.runsettings and the CI test step are unchanged.
 
 Check that xUnit v3 supports .NET 11, and note its current stable version.
 

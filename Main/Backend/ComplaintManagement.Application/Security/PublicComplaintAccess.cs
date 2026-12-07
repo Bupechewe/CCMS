@@ -1,32 +1,32 @@
+﻿using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Domain.Entities;
-using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 
-namespace ComplaintManagement.Api.Security;
+namespace ComplaintManagement.Application.Security;
 
 public static class PublicComplaintAccess
 {
-    public static IQueryable<Complaint> VisibleComplaints(string reference, HttpContext http, IApplicationDbContext db)
+    public static IQueryable<Complaint> VisibleComplaints(string reference, RequestContext http, IApplicationDbContext db)
     {
         if (http.User.Identity?.IsAuthenticated != true)
             return CredentialComplaints(reference, http, db);
 
         var complaints = db.Complaints.Where(c => c.PublicReference == reference);
-        if (!int.TryParse(http.User.FindFirstValue(JwtRegisteredClaimNames.Sub), out var userId))
+        if (!int.TryParse(http.User.FindFirstValue("sub"), out var userId))
             return complaints.Where(_ => false);
 
         return complaints.Where(c => c.SubmittedByUserId == userId &&
             c.SubmittedByUser!.IsActive && c.SubmittedByUser.EmailConfirmed);
     }
 
-    public static IQueryable<Complaint> CredentialComplaints(string reference, HttpContext http, IApplicationDbContext db)
+    public static IQueryable<Complaint> CredentialComplaints(string reference, RequestContext http, IApplicationDbContext db)
     {
         var complaints = db.Complaints.Where(c => c.PublicReference == reference && c.SubmittedByUserId == null);
-        var token = http.Request.Headers["X-Guest-Access-Token"].ToString();
+        var token = http.GuestAccessToken;
         if (string.IsNullOrWhiteSpace(token) || token.Length > 128)
             return complaints.Where(_ => false);
 

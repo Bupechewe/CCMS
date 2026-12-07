@@ -1,6 +1,7 @@
-using ComplaintManagement.Application.Interfaces;
+﻿using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Api.Security;
 using ComplaintManagement.Application.Security;
+using ComplaintManagement.Application.Services.Accounts;
 using ComplaintManagement.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -24,7 +25,7 @@ public sealed class AccountController : ControllerBase
         return Results.Ok(new
         {
             user.Id, user.FullName, user.Email, user.EmailConfirmed, user.IsActive,
-            memberships = await ReadMembershipsAsync(user.Id, db, ct)
+            memberships = await AccountMemberships.ReadAsync(user.Id, db, ct)
         });
     }
 
@@ -66,25 +67,6 @@ public sealed class AccountController : ControllerBase
         return result.Succeeded ? Results.NoContent() : IdentityFailure(result);
     }
 
-    internal static async Task<Membership[]> ReadMembershipsAsync(int userId, IApplicationDbContext db, CancellationToken ct)
-    {
-        var rows = await db.OrganizationMemberships.AsNoTracking()
-            .Where(m => m.UserId == userId && m.IsActive && m.Organization.IsActive)
-            .OrderBy(m => m.Organization.Name).ThenBy(m => m.OrganizationId)
-            .Select(m => new
-            {
-                m.Organization.Id, m.Organization.Name, m.Organization.Slug,
-                m.Organization.AllowRegisteredSubmissions, m.Organization.SetupCompletedAt, m.Role, m.JoinedAt
-            })
-            .ToListAsync(ct);
-
-        return rows.Select(m => new Membership(
-            m.Id, m.Name, m.Slug, m.AllowRegisteredSubmissions, m.SetupCompletedAt, m.Role, m.JoinedAt,
-            Enum.GetValues<OrganizationPermission>()
-                .Where(permission => OrganizationRolePermissions.HasPermission(m.Role, permission))
-                .Select(permission => permission.ToString()).ToArray())).ToArray();
-    }
-
     private static IResult IdentityFailure(IdentityResult result) =>
         result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure))
             ? Results.Conflict()
@@ -92,9 +74,6 @@ public sealed class AccountController : ControllerBase
             {
                 ["account"] = result.Errors.Select(e => e.Description).ToArray()
             });
-
-    public sealed record Membership(int Id, string Name, string Slug, bool AllowRegisteredSubmissions,
-        DateTimeOffset? SetupCompletedAt, string Role, DateTime JoinedAt, string[] Permissions);
 
     public sealed record UpdateProfile(string? FullName);
     public sealed record ChangePassword(string? CurrentPassword, string? NewPassword);
