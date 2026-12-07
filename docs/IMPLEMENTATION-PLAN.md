@@ -95,7 +95,8 @@ A copy of this plan is kept in the project at docs/IMPLEMENTATION-PLAN.md. Both 
 | 1a. Upgrade to .NET 11 | Done, merged (pull request 2) | Passing on .NET 11 and EF Core 11 |
 | 1b. Folder structure | Done, merged | Main/Backend and Main/Frontend, controllers, four layers, split tests, frontend folders. 229 backend tests, lint, build and 13 Vitest tests pass |
 | 1c. Tests and services | Done | Part 1 (xUnit v3 4.0.4, classic runner) and Part 2 (service layer) are both merged. All four areas moved in one branch with all 229 backend tests passing and CI green. Auth, Account and Health controllers stay as controllers because they are identity-bound. |
-| 2–9 | Not started |  |
+| 2. Design system | Done | Tokens, shared components, bundled Inter font, centred confirmation dialogs, purple and side strips removed, with a guard test. Existing screens use the new tokens and move to the shared components in Phase 3. |
+| 3–9 | Not started |  |
 
 ## Work plan
 
@@ -200,13 +201,13 @@ Gate: after each area, the existing tests pass unchanged, the build is clean, an
 
 ### Phase 2: Design system
 
-- [ ] Define tokens for colour, type, spacing, corners, shadows and motion. Set the app to light only.
-- [ ] Build shared buttons, fields, cards, headers, badges, tabs, menus, messages and centred confirmation dialogs.
-- [ ] Replace every indigo class and hex value, including template assets. Add an automated check against purple returning.
-- [ ] Remove coloured left-edge strips.
-- [ ] Bundle the font with the app, apply the control sizes and fix disabled-button cursors.
-- [ ] Replace browser pop-ups, and confirm sign-out and other sensitive actions. Say that sign-out affects all devices.
-- [ ] Leave out the CrispinIT Labs footer credit.
+- [x] Define tokens for colour, type, spacing, corners, shadows and motion. Set the app to light only.
+- [x] Build shared buttons, fields, cards, headers, badges, tabs, menus, messages and centred confirmation dialogs.
+- [x] Replace every indigo class and hex value, including template assets. Add an automated check against purple returning.
+- [x] Remove coloured left-edge strips.
+- [x] Bundle the font with the app, apply the control sizes and fix disabled-button cursors.
+- [x] Replace browser pop-ups, and confirm sign-out and other sensitive actions. Say that sign-out affects all devices.
+- [x] Leave out the CrispinIT Labs footer credit.
 
 **Gate:** no purple or side strips remain, and keyboard and contrast checks pass.
 
