@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
-import { stubApi } from '../test/api-stub'
+import { sessionReply, stubApi } from '../test/api-stub'
 import { AuthProvider } from '../stores/auth/AuthContext'
 import LoginPage from './LoginPage'
 
@@ -15,13 +15,17 @@ afterEach(() => {
   localStorage.clear()
 })
 
-async function signIn(status: number, data: unknown) {
-  stub = stubApi(() => ({ status, data }))
+function open() {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <AuthProvider><MemoryRouter><LoginPage /></MemoryRouter></AuthProvider>
     </QueryClientProvider>,
   )
+}
+
+async function signIn(status: number, data: unknown) {
+  stub = stubApi(() => ({ status, data }))
+  open()
   await userEvent.type(screen.getByLabelText('Email address'), 'chanda@example.invalid')
   await userEvent.type(screen.getByLabelText('Password'), 'Wrong-pass1')
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
@@ -46,5 +50,31 @@ describe('sign-in refusals', () => {
   it('offers account recovery with a backup code', async () => {
     await signIn(401, {})
     expect(screen.getByRole('link', { name: 'Recover with a backup code' })).toHaveAttribute('href', '/recover')
+  })
+})
+
+describe('an account waiting to be deleted', () => {
+  it('can be kept by cancelling the deletion with the same details', async () => {
+    let cancelled = false
+    stub = stubApi((request) => {
+      if (request.url === '/auth/cancel-deletion') {
+        cancelled = true
+        return { data: { message: 'Kept.' } }
+      }
+      return cancelled
+        ? { data: sessionReply() }
+        : { status: 403, data: { code: 'deletion_pending', message: 'This account is set to be deleted on 7 January.' } }
+    })
+    open()
+    await userEvent.type(screen.getByLabelText('Email address'), 'chanda@example.invalid')
+    await userEvent.type(screen.getByLabelText('Password'), 'Right-pass1')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('set to be deleted on 7 January.')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel deletion and sign in' }))
+
+    await waitFor(() => expect(stub!.calls.map((call) => call.url))
+      .toEqual(['/auth/login', '/auth/cancel-deletion', '/auth/login']))
+    expect(stub.calls[1].body).toEqual({ email: 'chanda@example.invalid', password: 'Right-pass1' })
   })
 })

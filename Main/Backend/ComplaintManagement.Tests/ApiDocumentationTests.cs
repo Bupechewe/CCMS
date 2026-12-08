@@ -76,7 +76,7 @@ public sealed class ApiDocumentationTests(SqlServerFixture sqlServer) : Integrat
         {
             Content = JsonContent.Create(new
             {
-                subject = "Guest case", description = "Details", submissionMode = "guest",
+                acceptedTerms = "platform:1", subject = "Guest case", description = "Details", submissionMode = "guest",
                 guestName = "Guest", guestEmail = "guest@example.invalid"
             })
         };

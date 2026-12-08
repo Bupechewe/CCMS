@@ -16,6 +16,9 @@ import {
 } from '../api/public-complaints'
 import { rememberSubmission } from '../api/submission-receipt'
 import { ErrorReference } from '../components/ui/ErrorReference'
+import { apiError } from '../api/api-error'
+import { LegalLinks } from '../components/LegalLinks'
+import { TermsCheckbox } from '../components/TermsCheckbox'
 
 export default function PublicComplaintPortalPage() {
   const { slug = '' } = useParams()
@@ -41,6 +44,7 @@ function PublicComplaintForm({ slug }: { slug: string }) {
   const [guestEmail, setGuestEmail] = useState('')
   const [submissionMode, setSubmissionMode] = useState<SubmissionMode | null>(null)
   const [attempted, setAttempted] = useState(false)
+  const [agreed, setAgreed] = useState(false)
   const enabled: SubmissionMode[] = []
   if (isAuthenticated && options?.allowRegisteredSubmissions) enabled.push('registered')
   if (options?.allowGuestSubmissions) enabled.push('guest')
@@ -72,7 +76,7 @@ function PublicComplaintForm({ slug }: { slug: string }) {
   }, [slug])
 
   async function submit() {
-    if (!mode) return
+    if (!mode || !options) return
     setServerError(null)
     setFailure(undefined)
     setSubmitting(true)
@@ -84,13 +88,18 @@ function PublicComplaintForm({ slug }: { slug: string }) {
         categoryId: categoryId ? Number(categoryId) : null,
         departmentId: departmentId ? Number(departmentId) : null,
         ...(mode === 'guest' ? { guestName: guestName.trim(), guestEmail: guestEmail.trim() } : {}),
+        acceptedTerms: options.termsVersion,
       }, mode)
       rememberSubmission(result, mode)
 
       void navigate(`/public/complaints/${encodeURIComponent(result.reference)}/confirmation`)
     } catch (error) {
       setFailure(error)
-      if (axios.isAxiosError(error) && error.response?.status === 400) {
+      if (apiError(error)?.code === 'terms_changed') {
+        setAgreed(false)
+        void getPublicSubmissionOptions(slug).then(setOptions, () => undefined)
+        setServerError('The terms changed while you were writing. Read them, tick the box again and resubmit.')
+      } else if (axios.isAxiosError(error) && error.response?.status === 400) {
         const data = error.response.data as { message?: string } | undefined
         setServerError(data?.message ?? 'Please review the complaint information.')
       } else if (axios.isAxiosError(error) && error.response?.status === 429) {
@@ -128,6 +137,7 @@ function PublicComplaintForm({ slug }: { slug: string }) {
   }
   if (!subject.trim()) errors.push(['subject', 'Enter a subject.'])
   if (!description.trim()) errors.push(['description', 'Describe what happened.'])
+  if (!agreed) errors.push(['accept-terms', 'Accept the terms to submit your complaint.'])
   const errorFor = (id: string) => attempted ? errors.find(([field]) => field === id)?.[1] : undefined
 
   function trySubmit() {
@@ -204,9 +214,15 @@ function PublicComplaintForm({ slug }: { slug: string }) {
             </div>
           </div>
 
+          <div className="mt-5">
+            <TermsCheckbox id="accept-terms" slug={slug} checked={agreed} error={errorFor('accept-terms')}
+              onChange={(event) => setAgreed(event.target.checked)} />
+          </div>
+
           {serverError && <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{serverError}<ErrorReference error={failure} /></div>}
           <button type="button" onClick={trySubmit} disabled={!canSubmit || submitting} className="primary-button mt-6 w-full sm:w-auto">{submitting ? 'Submitting...' : 'Submit complaint'} {!submitting && <ArrowRight size={17} aria-hidden="true" />}</button>
         </section>
+        <LegalLinks slug={slug} className="mt-6" />
       </div>
     </main>
   )

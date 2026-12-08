@@ -141,6 +141,26 @@ Open pages are told that something changed over a connection to `/api/hubs/live`
 * Connections are tracked in memory, so run one application server. More than one needs a shared SignalR backplane
   and sticky sessions.
 
+### Account deletion and audit records
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `AccountDeletion:GraceDays` | Days a person has to cancel before the account is anonymized | `30` |
+| `AccountDeletion:IntervalHours` | How often due accounts are anonymized; `0` or removed turns the job off | `24` |
+| `AccountAudit:RetentionDays` | Account audit records older than this are deleted; `0` or removed keeps them all | `1825` (5 years) |
+| `AccountAudit:CleanupIntervalHours` | How often that deletion runs; `0` or removed turns it off | `24` |
+
+* While the deletion job is off, accounts stay deactivated but are never anonymized.
+* An account linked to a suspended organization is not anonymized until the organization is restored.
+* Deletion confirmation emails need working email settings. A deletion still goes ahead if the email cannot be sent.
+* Anonymizing cannot be undone. Restoring an old backup brings the personal data back, so run the job again after a
+  restore.
+
+### Report exports
+
+PDF export uses QuestPDF under its free Community licence, which not every organization may use. Check
+`EXPORT-LICENCES.md` before going live. Each person can export 20 times a minute.
+
 ## Other settings with defaults
 
 | Setting | Meaning | Default |
@@ -172,3 +192,12 @@ Back up the database, then apply the migrations before starting the new version.
 * The accounts release adds tables for emailed codes, backup codes and refresh tokens, and columns for suspension,
   platform accounts and the audit trail. Before starting it, set `Security:CodeHashKey` and the `PlatformAdmin`
   values. Anyone signed in during the upgrade signs in again, and password reset links sent before it no longer work.
+* The release features update adds tables for organization legal text, terms acceptances and checklist progress, and
+  columns for account deletion, the terms accepted with a complaint and the details of an export. Existing accounts are
+  asked to accept the terms at their next sign-in.
+
+From `Main/Backend`:
+
+```
+dotnet ef database update --project ComplaintManagement.Infrastructure --startup-project ComplaintManagement.Api
+```

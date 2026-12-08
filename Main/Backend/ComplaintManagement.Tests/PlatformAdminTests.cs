@@ -100,7 +100,7 @@ public sealed class PlatformAdminTests(SqlServerFixture sqlServer) : PlatformTes
         var open = ApiEndpoints().Where(e => e.OpenToPlatform).Select(e => $"{e.Method} {e.Template}").Order().ToList();
         // A new endpoint is closed to platform accounts unless someone deliberately adds it here.
         Assert.All(open, e => Assert.Matches(
-            "^(GET|POST|PATCH) (api/admin/|api/auth/|api/me$|api/me/(profile|password|sessions/revoke|backup-codes)$|api/health|api/client-errors)", e));
+            "^(GET|POST|PATCH|PUT) (api/admin/|api/auth/|api/me$|api/me/(profile|password|sessions/revoke|backup-codes|terms|terms/accept|deletion|checklist(/.*)?)$|api/public/legal/|api/health|api/client-errors)", e));
 
         var closed = ApiEndpoints(reference).Where(e => !e.OpenToPlatform).ToList();
         Assert.True(closed.Count > 60, $"Only {closed.Count} endpoints were found.");

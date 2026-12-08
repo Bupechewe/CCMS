@@ -2,6 +2,7 @@
 using ComplaintManagement.Api.Documentation;
 using ComplaintManagement.Api.Middleware;
 using ComplaintManagement.Application.Services.Accounts;
+using ComplaintManagement.Application.Services.Legal;
 using ComplaintManagement.Api.Filters;
 using ComplaintManagement.Application.Validators;
 using ComplaintManagement.Api.Errors;
@@ -45,11 +46,17 @@ public sealed class AuthController : ControllerBase
     [ProducesResponseType<ApiProblem>(503, "application/problem+json")]
     [HttpPost("auth/register")]
     [EnableRateLimiting("auth")]
-    public async Task<IResult> Register([FromBody] RegisterRequest request, [FromServices] UserManager<User> userManager, [FromServices] IEmailService emailService, [FromServices] IOptions<EmailOptions> emailOptions, [FromServices] IApplicationDbContext db, CancellationToken ct)
+    public async Task<IResult> Register([FromBody] RegisterRequest request, [FromServices] UserManager<User> userManager, [FromServices] IEmailService emailService, [FromServices] IOptions<EmailOptions> emailOptions, [FromServices] IApplicationDbContext db, [FromServices] ITermsService terms, CancellationToken ct)
     {
         var validation = RegisterRequestValidator.Instance.Check(request);
         if (validation.Count > 0)
             return new ApiError(400, errors: validation);
+
+        if (request.AcceptedTerms != LegalService.PlatformVersionKey(PlatformLegalText.TermsVersion))
+            return new ApiError(400, errors: new Dictionary<string, string[]>
+            {
+                ["acceptedTerms"] = ["Accept the current terms to create an account."]
+            });
 
         var email = request.Email.Trim();
         if (request.InvitationToken is not null)
@@ -92,6 +99,10 @@ public sealed class AuthController : ControllerBase
                     alreadyRegistered = created.Errors.Any(error => error.Code is "DuplicateEmail" or "DuplicateUserName");
                     if (!alreadyRegistered)
                         return registrationFailed;
+                }
+                else
+                {
+                    await terms.RecordPlatformAsync(user.Id, ct);
                 }
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
@@ -276,7 +287,7 @@ public sealed class AuthController : ControllerBase
     [ProducesResponseType<ApiProblem>(423, "application/problem+json")]
     [HttpPost("auth/login")]
     [EnableRateLimiting("sign-in")]
-    public async Task<IResult> Login([FromBody] LoginRequest request, [FromServices] UserManager<User> userManager, [FromServices] SignInManager<User> signInManager, [FromServices] ILogger<Program> logger, [FromServices] IAccountAudit audit, [FromServices] SignInThrottle throttle, [FromServices] ISignInGuard guard, [FromServices] IAccountSessions sessions)
+    public async Task<IResult> Login([FromBody] LoginRequest request, [FromServices] UserManager<User> userManager, [FromServices] SignInManager<User> signInManager, [FromServices] ILogger<Program> logger, [FromServices] IAccountAudit audit, [FromServices] SignInThrottle throttle, [FromServices] ISignInGuard guard, [FromServices] IAccountSessions sessions, [FromServices] IAccountDeletionService deletion)
     {
         HttpContext.Response.Headers.CacheControl = "private, no-store";
         var validation = LoginRequestValidator.Instance.Check(request);
@@ -307,6 +318,19 @@ public sealed class AuthController : ControllerBase
             return new ApiError(403, "account_suspended",
                 "This account has been suspended by the platform administrator. You cannot sign in until it is restored. " +
                 "Contact the platform administrator if you think this is a mistake.");
+        }
+
+        // As with suspension, only someone who knows the password learns that deletion is pending.
+        if (user is { DeletionRequestedAt: not null } &&
+            await deletion.CancellableUntilAsync(user, HttpContext.RequestAborted) is { } cancelBy)
+        {
+            var refused = await CheckPendingDeletionPassword(user, request.Password, userManager, signInManager, audit);
+            logger.LogInformation("Account sign-in denied.");
+            if (refused is not null) return refused;
+            await Audit(audit, AccountAuditEventTypes.SignInFailed, user.Id);
+            return new ApiError(403, "deletion_pending",
+                $"This account is deactivated and will be deleted on {deletion.DateText(cancelBy)}. Cancel the deletion to keep it.",
+                body: new { cancelBy });
         }
 
         if (user is null || !user.IsActive)
@@ -356,6 +380,40 @@ public sealed class AuthController : ControllerBase
         return await SessionIssuer.RespondAsync(HttpContext, session);
     }
 
+    /// <summary>Cancel a pending account deletion, proving ownership with the email and password.</summary>
+    /// <remarks>Access: Anyone, signed in or not. Anything but a cancellable account and its password gets the same answer.</remarks>
+    [ProducesResponseType<MessageOnlyResponse>(200)]
+    [ProducesResponseType<ApiProblem>(401, "application/problem+json")]
+    [ProducesResponseType<ApiProblem>(423, "application/problem+json")]
+    [HttpPost("auth/cancel-deletion")]
+    [EnableRateLimiting("sign-in")]
+    public async Task<IResult> CancelDeletion([FromBody] CancelDeletionRequest request, [FromServices] UserManager<User> userManager, [FromServices] SignInManager<User> signInManager, [FromServices] IAccountAudit audit, [FromServices] SignInThrottle throttle, [FromServices] IAccountDeletionService deletion)
+    {
+        var validation = CancelDeletionRequestValidator.Instance.Check(request);
+        if (validation.Count > 0)
+            return new ApiError(400, errors: validation);
+
+        var email = request.Email.Trim();
+        if (!throttle.TryAcquire(email))
+        {
+            HttpContext.Response.Headers.RetryAfter = "60";
+            return new ApiError(429);
+        }
+
+        var user = await userManager.FindByEmailAsync(email);
+        if (user is null || await deletion.CancellableUntilAsync(user, HttpContext.RequestAborted) is null)
+        {
+            AccountEntry.SpendPasswordHashingTime(userManager, request.Password);
+            return InvalidCredentials();
+        }
+
+        var refused = await CheckPendingDeletionPassword(user, request.Password, userManager, signInManager, audit);
+        if (refused is not null) return refused;
+        return await deletion.CancelAsync(HttpContext.ToRequestContext(), user, HttpContext.RequestAborted)
+            ? Results.Ok(new { message = "The deletion is cancelled. Sign in to continue." })
+            : InvalidCredentials();
+    }
+
     /// <summary>Exchange the refresh cookie for a new access token and a new refresh cookie.</summary>
     /// <remarks>Access: a signed-in browser. Needs its refresh cookie and the X-CCMS-Session header.</remarks>
     [ProducesResponseType<SignInResponse>(200)]
@@ -395,6 +453,17 @@ public sealed class AuthController : ControllerBase
         return new ApiError(423, "account_locked",
             $"This account is temporarily locked. Try again in {minutes} minute{(minutes == 1 ? "" : "s")}.",
             title: "Account temporarily locked.", body: new { retryAfterSeconds = seconds });
+    }
+
+    // Null when the password is right. Wrong attempts count towards the lockout like any other.
+    private async Task<IResult?> CheckPendingDeletionPassword(User user, string password, UserManager<User> users,
+        SignInManager<User> signIns, IAccountAudit audit)
+    {
+        var wasLockedOut = await users.IsLockedOutAsync(user);
+        var check = await signIns.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
+        if (check.Succeeded) return null;
+        await AuditFailure(audit, users, user, wasLockedOut);
+        return check.IsLockedOut ? await Locked(users, user) : InvalidCredentials();
     }
 
     private Task Audit(IAccountAudit audit, string eventType, int? userId) =>

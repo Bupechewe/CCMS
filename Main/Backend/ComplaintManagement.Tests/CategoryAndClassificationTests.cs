@@ -178,7 +178,7 @@ public sealed class CategoryAndClassificationTests(SqlServerFixture sqlServer) :
         {
             valid.Content = JsonContent.Create(new
             {
-                subject = "Category selection",
+                acceptedTerms = "platform:1", subject = "Category selection",
                 description = "Configuration integration test",
                 categoryId,
                 departmentId
@@ -582,7 +582,7 @@ public sealed class CategoryAndClassificationTests(SqlServerFixture sqlServer) :
 
         using var intake = await SendAdministrationRequest(HttpStatusCode.Created, AuthorizedRequestAs(complainant.UserId,
             HttpMethod.Post, $"/api/public/organizations/{_organizationASlug}/complaints"),
-            new { subject = "Priority defaults", description = "Intake uses the standard level." });
+            new { acceptedTerms = "platform:1", subject = "Priority defaults", description = "Intake uses the standard level." });
         var reference = intake.RootElement.GetProperty("reference").GetString();
         using var readScope = Factory.Services.CreateScope();
         var readDb = readScope.ServiceProvider.GetRequiredService<ComplaintDbContext>();

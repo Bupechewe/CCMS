@@ -10,7 +10,7 @@ test('registered complainant signs in from a registered-only portal and tracks t
     const path = new URL(request.url()).pathname
 
     if (path === portalPath + '/submission-options') {
-      await route.fulfill({ json: { name: 'Example organization', allowRegisteredSubmissions: true, allowGuestSubmissions: false } })
+      await route.fulfill({ json: { name: 'Example organization', allowRegisteredSubmissions: true, allowGuestSubmissions: false, termsVersion: 'platform:1' } })
     } else if (path === portalPath + '/categories' || path === portalPath + '/departments') {
       await route.fulfill({ json: { items: [] } })
     } else if (path === '/api/auth/login') {
@@ -30,6 +30,7 @@ test('registered complainant signs in from a registered-only portal and tracks t
         description: 'The light outside the hall is out.',
         categoryId: null,
         departmentId: null,
+        acceptedTerms: 'platform:1',
       })
       await route.fulfill({ status: 201, json: {
         reference,
@@ -64,6 +65,7 @@ test('registered complainant signs in from a registered-only portal and tracks t
 
   await page.getByLabel('Subject', { exact: true }).fill('Streetlight outage')
   await page.getByLabel('Description', { exact: true }).fill('The light outside the hall is out.')
+  await page.getByRole('checkbox', { name: /I agree to the terms/ }).check()
   await page.getByRole('button', { name: 'Submit complaint' }).click()
   await page.getByRole('link', { name: 'Track complaint' }).click()
   await expect(page.getByText('Resolved', { exact: true })).toBeVisible()

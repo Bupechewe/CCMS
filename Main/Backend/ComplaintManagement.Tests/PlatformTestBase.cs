@@ -26,6 +26,7 @@ public abstract class PlatformTestBase(SqlServerFixture sqlServer) : Notificatio
         Assert.True((await users.CreateAsync(user, AccountPassword)).Succeeded);
         await PlatformAdminAccounts.GrantAsync(db, user.Id, Ct);
         await db.SaveChangesAsync(Ct);
+        await AcceptPlatformTermsAsync(user.Id);
         return (user.Id, email);
     }
 

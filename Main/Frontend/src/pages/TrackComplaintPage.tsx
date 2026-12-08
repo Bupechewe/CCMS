@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { usePageTitle } from '../components/ui/usePageTitle'
 import { Link, useNavigate } from 'react-router'
 import { PublicHomeLink } from './PublicEntryPages'
+import { LegalLinks } from '../components/LegalLinks'
 
 export default function TrackComplaintPage() {
   usePageTitle('Track a complaint')
@@ -22,5 +23,6 @@ export default function TrackComplaintPage() {
       <button className="primary-button" disabled={!reference.trim()}>Continue</button>
     </form>
     <p className="mt-5 text-sm">Submitted with an account? <Link className="workspace-link" to="/my-complaints">View my complaints</Link></p>
+    <LegalLinks className="mt-8" />
   </main>
 }

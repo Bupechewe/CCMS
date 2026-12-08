@@ -7,6 +7,7 @@ using ComplaintManagement.Application.DTOs;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Application.Security;
 using ComplaintManagement.Application.Services.Notifications;
+using ComplaintManagement.Application.Services.Legal;
 using ComplaintManagement.Application.Services;
 using ComplaintManagement.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
@@ -165,6 +166,19 @@ public sealed class ComplaintIntakeService(IApplicationDbContext db, IIdempotenc
             if (lockedOrganization is not { IsActive: true }) return ServiceResults.NotFound();
             if (!AllowsSubmission(lockedOrganization, mode))
                 return ServiceResults.Forbid();
+            // Read under the organization's lock, so a publication cannot slip between the check and the record.
+            var terms = await LegalService.CurrentAsync(db, organization.Id, organization.Name, LegalKinds.Terms, ct);
+            if (string.IsNullOrWhiteSpace(request.AcceptedTerms))
+                return ServiceResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["acceptedTerms"] = ["Accept the terms to send your complaint."]
+                });
+            if (request.AcceptedTerms != terms.VersionKey)
+                return ServiceResults.Conflict(new
+                {
+                    code = "terms_changed",
+                    message = "The terms were updated while you were writing. Review them and send again."
+                });
             var initialState = await ComplaintWorkflowService.GetInitialStateAsync(db, organization.Id, ct);
 
             var complaint = new Complaint
@@ -181,7 +195,9 @@ public sealed class ComplaintIntakeService(IApplicationDbContext db, IIdempotenc
                 Description = description,
                 CurrentState = initialState,
                 Status = initialState.Name,
-                SubmittedAt = DateTime.UtcNow
+                SubmittedAt = DateTime.UtcNow,
+                TermsVersion = terms.VersionKey,
+                TermsAcceptedAt = DateTime.UtcNow
             };
             db.Complaints.Add(complaint);
             string? guestAccessToken = null;

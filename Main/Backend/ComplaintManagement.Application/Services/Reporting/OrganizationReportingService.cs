@@ -1,5 +1,6 @@
 ﻿using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Configuration;
+using ComplaintManagement.Application.DTOs.Responses;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Application.Security;
 using ComplaintManagement.Domain.Entities;
@@ -209,11 +210,7 @@ public sealed class OrganizationReportingService(IApplicationDbContext db, IOpti
             .Select(offset =>
             {
                 var day = startDate.AddDays(offset);
-                return new
-                {
-                    Date = day,
-                    Count = countsByDay.GetValueOrDefault(day)
-                };
+                return new DailyCount(day, countsByDay.GetValueOrDefault(day));
             })
             .ToArray();
 
@@ -358,78 +355,46 @@ public sealed class OrganizationReportingService(IApplicationDbContext db, IOpti
             .SingleOrDefaultAsync(ct);
 
         ctx.NoStore();
-        return ServiceResults.Ok(new
-        {
-            OrganizationId = organizationId,
-            AsOf = reportNow,
-            From = startDate,
-            To = endDate,
-            TimeZone = zone.Id,
-            Definition = "Complaints submitted within the date range; current status and assignment.",
-            TotalComplaints = overview?.Total ?? 0,
-            OpenComplaints = overview?.Open ?? 0,
-            AssignedComplaints = overview?.Assigned ?? 0,
-            UnassignedComplaints = overview?.Unassigned ?? 0,
-            EverResolvedComplaints = everResolvedCount,
-            CurrentlyResolvedComplaints = overview?.CurrentlyResolved ?? 0,
-            CurrentlyClosedComplaints = overview?.CurrentlyClosed ?? 0,
-            ReopenedComplaints = reopenedCount,
-            SlaPerformance = new
-            {
-                TotalCycles = slaPerformance?.TotalCycles ?? 0,
-                FirstResponsesRecorded =
-                    slaPerformance?.FirstResponsesRecorded ?? 0,
-                AverageHoursToFirstResponse =
-                    slaPerformance?.AverageHoursToFirstResponse,
-                Response = new
-                {
-                    CompliancePercent =
-                        (slaPerformance?.ResponseMet ?? 0) +
-                        (slaPerformance?.ResponseBreached ?? 0) == 0
-                            ? (double?)null
-                            : 100.0 *
-                              (slaPerformance?.ResponseMet ?? 0) /
-                              ((slaPerformance?.ResponseMet ?? 0) +
-                               (slaPerformance?.ResponseBreached ?? 0)),
-                    Met = slaPerformance?.ResponseMet ?? 0,
-                    Breached = slaPerformance?.ResponseBreached ?? 0,
-                    Pending = slaPerformance?.ResponsePending ?? 0,
-                    EndedBeforeDeadline =
-                        slaPerformance?.ResponseEndedBeforeDeadline ?? 0
-                },
-                Resolution = new
-                {
-                    CompliancePercent =
-                        (slaPerformance?.ResolutionMet ?? 0) +
-                        (slaPerformance?.ResolutionBreached ?? 0) == 0
-                            ? (double?)null
-                            : 100.0 *
-                              (slaPerformance?.ResolutionMet ?? 0) /
-                              ((slaPerformance?.ResolutionMet ?? 0) +
-                               (slaPerformance?.ResolutionBreached ?? 0)),
-                    Met = slaPerformance?.ResolutionMet ?? 0,
-                    Breached = slaPerformance?.ResolutionBreached ?? 0,
-                    Pending = slaPerformance?.ResolutionPending ?? 0,
-                    EndedBeforeDeadline =
-                        slaPerformance?.ResolutionEndedBeforeDeadline ?? 0
-                }
-            },
-            ResolutionPerformance = new
-            {
-                ComplaintsWithFirstResolution = firstResolution?.Count ?? 0,
-                AverageHoursToFirstResolution = firstResolution?.AverageHours,
-                MedianHoursToFirstResolution = medianHours,
-                ResolvedTransitionCount = resolvedEventCount,
-                ReopenedTransitionCount = reopenedEventCount
-            },
-            DailySubmissionTrend = dailyTrend,
-            HandlerWorkload = handlerWorkload,
-            ByStatus = byStatus,
-            ByPriority = byPriority,
-            ByCategory = byCategory,
-            ByDepartment = byDepartment
-        });
+        return ServiceResults.Ok(new ReportSummaryResponse(
+            organizationId,
+            reportNow,
+            startDate,
+            endDate,
+            zone.Id,
+            "Complaints submitted within the date range; current status and assignment.",
+            overview?.Total ?? 0,
+            overview?.Open ?? 0,
+            overview?.Assigned ?? 0,
+            overview?.Unassigned ?? 0,
+            everResolvedCount,
+            overview?.CurrentlyResolved ?? 0,
+            overview?.CurrentlyClosed ?? 0,
+            reopenedCount,
+            new SlaPerformance(
+                slaPerformance?.TotalCycles ?? 0,
+                slaPerformance?.FirstResponsesRecorded ?? 0,
+                slaPerformance?.AverageHoursToFirstResponse,
+                Deadlines(slaPerformance?.ResponseMet ?? 0, slaPerformance?.ResponseBreached ?? 0,
+                    slaPerformance?.ResponsePending ?? 0, slaPerformance?.ResponseEndedBeforeDeadline ?? 0),
+                Deadlines(slaPerformance?.ResolutionMet ?? 0, slaPerformance?.ResolutionBreached ?? 0,
+                    slaPerformance?.ResolutionPending ?? 0, slaPerformance?.ResolutionEndedBeforeDeadline ?? 0)),
+            new ResolutionPerformance(
+                firstResolution?.Count ?? 0,
+                firstResolution?.AverageHours,
+                medianHours,
+                resolvedEventCount,
+                reopenedEventCount),
+            dailyTrend,
+            [.. handlerWorkload.Select(h => new HandlerWorkload(
+                h.HandlerUserId, h.HandlerName, h.AssignedComplaints, h.CurrentlyResolved, h.CurrentlyClosed))],
+            [.. byStatus.Select(x => new StatusCount(x.Status, x.Count))],
+            [.. byPriority.Select(x => new PriorityCount(x.Priority, x.Count))],
+            [.. byCategory.Select(x => new CategoryCount(x.CategoryId, x.CategoryName, x.Count))],
+            [.. byDepartment.Select(x => new DepartmentCount(x.DepartmentId, x.DepartmentName, x.Count, x.OpenCount))]));
     }
+
+    private static DeadlinePerformance Deadlines(int met, int breached, int pending, int endedBeforeDeadline) => new(
+        met + breached == 0 ? null : 100.0 * met / (met + breached), met, breached, pending, endedBeforeDeadline);
 
     private static async Task<bool> CanViewReportsAsync(
         int organizationId, int userId, IApplicationDbContext db, CancellationToken ct)

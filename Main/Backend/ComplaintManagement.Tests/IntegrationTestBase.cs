@@ -111,6 +111,8 @@ public abstract class IntegrationTestBase : IAsyncLifetime
             ["AnonymousRetention:IntervalMinutes"] = "0",
             ["Idempotency:CleanupIntervalMinutes"] = "0",
             ["Sessions:CleanupIntervalMinutes"] = "0",
+            ["AccountDeletion:IntervalHours"] = "0",
+            ["AccountAudit:CleanupIntervalHours"] = "0",
             // Tests create platform administrators themselves, whatever the developer's own settings say.
             ["PlatformAdmin:Email"] = "",
             ["PlatformAdmin:Password"] = "",
@@ -390,8 +392,16 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         };
         var created = await users.CreateAsync(user, password);
         Assert.True(created.Succeeded, string.Join("; ", created.Errors.Select(e => e.Description)));
+        await AcceptPlatformTermsAsync(user.Id);
         return (user.Id, email);
     }
+
+    /// <summary>Real sign-ins are asked for the terms; accounts that sign in during a test have already agreed.</summary>
+    protected Task AcceptPlatformTermsAsync(int userId) => WithDbAsync(async db =>
+    {
+        db.TermsAcceptances.Add(new TermsAcceptance { UserId = userId, Version = 1, AcceptedAt = DateTime.UtcNow });
+        return await db.SaveChangesAsync();
+    });
 
     protected async Task<T> WithDbAsync<T>(Func<ComplaintDbContext, Task<T>> work)
     {

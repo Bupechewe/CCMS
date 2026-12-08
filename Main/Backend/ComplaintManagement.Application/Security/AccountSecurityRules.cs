@@ -22,6 +22,7 @@ public static class AccountSecurityRules
     public const int CodeRequestsPerAddress = 10;
     public const int SearchPerUser = 60;
     public const int AdminEmailsPerAdmin = 6;
+    public const int ExportsPerUser = 20;
     /// <summary>Session refreshes. Generous, because an office shares one address.</summary>
     public const int RefreshPerAddress = 120;
 }

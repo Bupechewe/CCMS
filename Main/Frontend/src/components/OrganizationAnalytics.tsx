@@ -1,13 +1,13 @@
 import { Skeleton } from './ui'
 import axios from 'axios'
 import { timeZoneLabel, zoneDate } from '../config/timeZone'
-import { Download, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { priorityLabel, type PriorityOption } from '../api/organization-profile'
 import { readReportFilters, type ReportFilterOptions, type ReportFilters } from '../api/organization-reports'
 import { usePriorityOptions } from '../hooks/usePriorityOptions'
 import { useReportFilters, useWorkspaceReport } from '../hooks/useWorkspace'
-import { exportComplaintReport } from './complaintReportExport'
+import { ReportExportButtons } from './ReportExportButtons'
 import { Distribution, SubmissionTrend } from './WorkspaceCharts'
 import { MetricCards, WorkspaceError, WorkspacePanel } from './WorkspacePanels'
 import { formatWorkspaceDate } from './workspaceDate'
@@ -31,9 +31,8 @@ function valueWithUnit(value: number | null | undefined, unit: string, empty: st
   return value == null ? empty : `${value.toFixed(1)}${unit}`
 }
 
-export function OrganizationAnalytics({ organizationId, organizationName, mode }: {
+export function OrganizationAnalytics({ organizationId, mode }: {
   organizationId: number
-  organizationName: string
   mode: 'owner' | 'administrator' | 'analytics' | 'reports'
 }) {
   const dashboard = mode === 'owner' || mode === 'administrator'
@@ -47,10 +46,6 @@ export function OrganizationAnalytics({ organizationId, organizationName, mode }
   const dateRange = { from: data?.from ?? filters.from ?? zoneDate(29), to: data?.to ?? filters.to ?? zoneDate() }
   const cohort = { ...filters, ...dateRange }
   const selectedDimensions = filterChoices(options.data, priorities)
-  const filtersInEffect = selectedDimensions.flatMap(({ key, label, choices }) => {
-    const value = filters[key]
-    return value ? [[label, choices.find((choice) => choice.value === value)?.label ?? value] as const] : []
-  })
 
   function queueLink(overrides?: ReportFilters & { focus?: string }) {
     return `/complaints?${new URLSearchParams({ ...cohort, ...overrides })}`
@@ -89,10 +84,8 @@ export function OrganizationAnalytics({ organizationId, organizationName, mode }
             {!dashboard && <button className="workspace-secondary" type="button" disabled={report.isFetching} onClick={() => void report.refetch()}>
               <RefreshCw size={16} aria-hidden="true" />Refresh report
             </button>}
-            {mode === 'reports' && <button className="workspace-primary" type="button" disabled={!data || report.isFetching}
-              onClick={() => data && exportComplaintReport(organizationName, data, priorities, filtersInEffect)}>
-              <Download size={16} aria-hidden="true" />Export CSV
-            </button>}
+            {mode === 'reports' && <ReportExportButtons organizationId={organizationId} filters={cohort}
+              disabled={!data || report.isFetching} />}
           </div>
         </form>
         {options.isError && <WorkspaceError message="Some filter choices are unavailable." onRetry={() => void options.refetch()} error={options.error} />}

@@ -1,5 +1,8 @@
 using Microsoft.Extensions.Configuration;
 using ComplaintManagement.Application.Interfaces;
+using ComplaintManagement.Application.Services.Reporting;
+using ComplaintManagement.Infrastructure.Reporting;
+using QuestPDF.Infrastructure;
 using ComplaintManagement.Infrastructure.Attachments;
 using ComplaintManagement.Infrastructure.Data;
 using ComplaintManagement.Infrastructure.Email;
@@ -21,7 +24,18 @@ public static class DependencyInjection
         services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ComplaintDbContext>());
         services.AddTransient<IEmailService, MailKitEmailService>();
         services.AddSingleton<IAttachmentStorage, LocalAttachmentStorage>();
+        AddReportWriters(services);
         return services;
+    }
+
+    private static void AddReportWriters(IServiceCollection services)
+    {
+        // QuestPDF Community licence. Whoever runs this system must qualify for it; see docs/EXPORT-LICENCES.md.
+        QuestPDF.Settings.License = LicenseType.Community;
+        // A character the bundled font lacks shows as a blank instead of failing the whole export.
+        QuestPDF.Settings.CheckIfAllTextGlyphsAreAvailable = false;
+        services.AddSingleton<IReportWriter, XlsxReportWriter>();
+        services.AddSingleton<IReportWriter, PdfReportWriter>();
     }
 
     public const int DefaultCommandTimeoutSeconds = 30;

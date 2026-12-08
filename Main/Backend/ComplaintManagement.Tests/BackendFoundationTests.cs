@@ -426,7 +426,7 @@ public sealed class RetrySafetyTests(SqlServerFixture sqlServer) : IntegrationTe
             request.Headers.Add(KeyHeader, submitKey);
             request.Content = JsonContent.Create(new
             {
-                subject = "Guest problem", description = "Details", submissionMode = "guest",
+                acceptedTerms = "platform:1", subject = "Guest problem", description = "Details", submissionMode = "guest",
                 guestName = "Guest Person", guestEmail = "guest@example.invalid"
             });
             return request;

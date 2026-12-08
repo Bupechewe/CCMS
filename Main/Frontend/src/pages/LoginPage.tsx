@@ -8,7 +8,10 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { z } from 'zod'
 import '../config/validation'
 import { login } from '../api/auth'
-import { apiError } from '../api/api-error'
+import { apiError, refusalMessage } from '../api/api-error'
+import { cancelAccountDeletion } from '../api/account-deletion'
+import { LegalLinks } from '../components/LegalLinks'
+import { takeAccountNotice } from '../components/account-notice'
 import { useAuth } from '../stores/auth/useAuth'
 import { entryDestination, rememberRegistrationDestination } from '../features/auth/entry-continuation'
 import { returnDestination } from '../features/auth/return-destination'
@@ -50,6 +53,9 @@ function getLoginError(error: unknown): string {
 export default function LoginPage({ embedded = false }: { embedded?: boolean }) {
   usePageTitle(embedded ? undefined : 'Sign in')
   const [serverError, setServerError] = useState<string | null>(null)
+  const [accountNotice, setAccountNotice] = useState(takeAccountNotice)
+  const [deletionPending, setDeletionPending] = useState<string | null>(null)
+  const [cancelling, setCancelling] = useState(false)
   const [sessionEnded] = useState(() => {
     try {
       const ended = sessionStorage.getItem('ccms.sessionExpired') === '1'
@@ -67,6 +73,7 @@ export default function LoginPage({ embedded = false }: { embedded?: boolean }) 
   const {
     register,
     handleSubmit,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -76,16 +83,41 @@ export default function LoginPage({ embedded = false }: { embedded?: boolean }) 
     },
   })
 
+  async function enter(values: LoginFormValues) {
+    const response = await login(values)
+    signIn(response)
+    rememberRegistrationDestination(undefined)
+    if (!embedded) void navigate(returnTo, { replace: true })
+  }
+
   async function onSubmit(values: LoginFormValues) {
     setServerError(null)
+    setDeletionPending(null)
+    setAccountNotice(null)
 
     try {
-      const response = await login(values)
-      signIn(response)
-      rememberRegistrationDestination(undefined)
-      if (!embedded) void navigate(returnTo, { replace: true })
+      await enter(values)
+    } catch (error) {
+      // Only somebody who knows the password is told that the account is waiting to be deleted.
+      if (apiError(error)?.code === 'deletion_pending')
+        setDeletionPending(refusalMessage(error, 'This account is waiting to be deleted.'))
+      else setServerError(getLoginError(error))
+    }
+  }
+
+  async function keepAccount() {
+    const values = getValues()
+    setCancelling(true)
+    setServerError(null)
+    try {
+      await cancelAccountDeletion(values.email, values.password)
+      setDeletionPending(null)
+      setAccountNotice('Your account is no longer going to be deleted.')
+      await enter(values)
     } catch (error) {
       setServerError(getLoginError(error))
+    } finally {
+      setCancelling(false)
     }
   }
 
@@ -199,6 +231,22 @@ export default function LoginPage({ embedded = false }: { embedded?: boolean }) 
                   </p>
                 )}
 
+                {accountNotice && !serverError && (
+                  <p role="status" className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+                    {accountNotice}
+                  </p>
+                )}
+
+                {deletionPending && (
+                  <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    <p role="alert">{deletionPending}</p>
+                    <button type="button" className="workspace-secondary" disabled={cancelling}
+                      onClick={() => void keepAccount()}>
+                      {cancelling ? 'Cancelling deletion...' : 'Cancel deletion and sign in'}
+                    </button>
+                  </div>
+                )}
+
                 {serverError && (
                   <div
                     role="alert"
@@ -241,6 +289,7 @@ export default function LoginPage({ embedded = false }: { embedded?: boolean }) 
         <p className="mt-6 text-center text-xs text-slate-500">
           Complaint Management System{import.meta.env.DEV ? ' · Development environment' : ''}
         </p>
+        {!embedded && <LegalLinks />}
       </div>
     </main>
   )

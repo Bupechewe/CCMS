@@ -12,4 +12,7 @@ public sealed class CreatePublicComplaintRequest
 
     public string? GuestName { get; set; }
     public string? GuestEmail { get; set; }
+
+    /// <summary>The version key of the terms the person accepted on the form.</summary>
+    public string? AcceptedTerms { get; set; }
 }

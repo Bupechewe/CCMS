@@ -82,6 +82,16 @@ export async function getOrganizationReport(organizationId: number, filters: Rep
   return response.data
 }
 
+export type ReportFormat = 'csv' | 'xlsx' | 'pdf'
+
+export async function downloadOrganizationReport(organizationId: number, format: ReportFormat, filters: ReportFilters) {
+  const response = await apiClient.get<Blob>(
+    `/organizations/${organizationId}/reports/export`,
+    { params: { ...filters, format }, responseType: 'blob', timeout: 60_000 },
+  )
+  return response.data
+}
+
 export async function getReportFilters(organizationId: number, signal: AbortSignal) {
   const response = await apiClient.get<ReportFilterOptions>(
     `/organizations/${organizationId}/reports/filters`, { signal },

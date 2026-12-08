@@ -57,7 +57,7 @@ public sealed class ComplaintLifecycleTests(SqlServerFixture sqlServer) : Integr
 
         using var portalSubmission = AuthorizedRequestAs(submitter, HttpMethod.Post,
             $"/api/public/organizations/{_organizationASlug}/complaints");
-        portalSubmission.Content = JsonContent.Create(new { subject = "Public case", description = "Please investigate." });
+        portalSubmission.Content = JsonContent.Create(new { acceptedTerms = "platform:1", subject = "Public case", description = "Please investigate." });
         using var memberSubmission = AuthorizedRequest(HttpMethod.Post,
             $"/api/organizations/{_organizationAId}/complaints");
         memberSubmission.Content = JsonContent.Create(new { subject = "Member case", description = "Another complaint." });
@@ -255,6 +255,14 @@ public sealed class ComplaintLifecycleTests(SqlServerFixture sqlServer) : Integr
             missingReason.Content = JsonContent.Create(new { status = "IN_PROGRESS" });
             Assert.Equal(HttpStatusCode.BadRequest, (await Client.SendAsync(missingReason)).StatusCode);
         }
+        // A handler who asked for deletion while the complaint was closed does not get it back.
+        var leaving = await CreateMemberAsync("ComplaintHandler", _organizationAId);
+        await WithDbAsync(async db =>
+        {
+            (await db.Users.SingleAsync(u => u.Id == leaving.UserId)).DeletionRequestedAt = DateTime.UtcNow;
+            (await db.Complaints.SingleAsync(c => c.Id == _complaintAId)).AssignedToUserId = leaving.UserId;
+            return await db.SaveChangesAsync();
+        });
         using (var reopen = AuthorizedRequest(HttpMethod.Patch,
             $"/api/organizations/{_organizationAId}/complaints/{_complaintAId}/status"))
         {
@@ -281,6 +289,7 @@ public sealed class ComplaintLifecycleTests(SqlServerFixture sqlServer) : Integr
         Assert.Null(updated.ClosedAt);
         Assert.Null(updated.ResolutionSummary);
         Assert.NotNull(updated.LastReopenedAt);
+        Assert.Null(updated.AssignedToUserId);
         var history = await verifyDb.ComplaintLifecycleHistory.Where(h => h.ComplaintId == _complaintAId).OrderBy(h => h.OccurredAt).ThenBy(h => h.Id).ToListAsync();
         Assert.Equal(new[] { "Resolved", "Closed", "Reopened" }, history.Select(h => h.EventType));
         Assert.Equal(resolvedStateId, history[0].ToWorkflowStateId);

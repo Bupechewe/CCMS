@@ -124,7 +124,7 @@ public sealed class NotificationRecipientTests(SqlServerFixture sqlServer) : Not
         using var submit = await Client.PostAsJsonAsync($"/api/public/organizations/{_organizationASlug}/complaints",
             new
             {
-                subject = "No account", description = "Details", submissionMode = mode,
+                acceptedTerms = "platform:1", subject = "No account", description = "Details", submissionMode = mode,
                 guestName = named ? "Visitor" : null, guestEmail = named ? "visitor@example.invalid" : null
             }, Ct);
         Assert.Equal(HttpStatusCode.Created, submit.StatusCode);

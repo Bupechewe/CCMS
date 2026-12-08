@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { AdminPage } from '../../api/admin'
 import { Badge, Button, ErrorReference, Message, canRetry, failureMessage } from '../../components/ui'
 
-const statusTone = { Active: 'success', Suspended: 'danger', Deactivated: 'warning', Unverified: 'info' } as const
+const statusTone = { Active: 'success', Suspended: 'danger', Deactivated: 'warning', Unverified: 'info', 'Deletion pending': 'warning', Deleted: 'info' } as const
 
 export function StatusBadge({ status }: { status: keyof typeof statusTone }) {
   return <Badge tone={statusTone[status]}>{status}</Badge>

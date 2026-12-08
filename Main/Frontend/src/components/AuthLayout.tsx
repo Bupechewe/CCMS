@@ -1,5 +1,6 @@
 import { ClipboardList } from 'lucide-react'
 import { forwardRef, type InputHTMLAttributes, type ReactNode } from 'react'
+import { LegalLinks } from './LegalLinks'
 
 /** The centred card shared by the account pages that are used while signed out. */
 export function AuthLayout({ title, description, children }: { title: string; description: string; children: ReactNode }) {
@@ -14,6 +15,7 @@ export function AuthLayout({ title, description, children }: { title: string; de
           <p className="mt-2 text-sm text-slate-600">{description}</p>
         </div>
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">{children}</section>
+        <LegalLinks className="mt-6" />
       </div>
     </main>
   )

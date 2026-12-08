@@ -14,7 +14,7 @@ function renderBell() {
     <QueryClientProvider client={queryClient}>
       <AuthContext.Provider value={{
         user: { id: 1, email: 'person@example.invalid', fullName: 'Person' },
-        isAuthenticated: true, signIn: vi.fn(), signOut: vi.fn(),
+        isAuthenticated: true, signIn: vi.fn(), signOut: vi.fn(), updateUser: vi.fn(),
       }}>
         <MemoryRouter><NotificationBell /></MemoryRouter>
       </AuthContext.Provider>

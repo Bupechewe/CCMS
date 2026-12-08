@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer'
 import { expect, test } from '@playwright/test'
 
 test('analytics preserves cohort filters in records and exports while handlers see only their own dashboard', async ({ page }) => {
@@ -53,6 +52,7 @@ test('analytics preserves cohort filters in records and exports while handlers s
       handlers: [{ id: 4, name: 'Assignment desk' }], priorities: ['Urgent'], statuses: ['Submitted'],
     } })
     if (path.endsWith('/reports/summary')) return route.fulfill({ json: report })
+    if (path.endsWith('/reports/export')) return route.fulfill({ body: 'file', contentType: 'application/octet-stream' })
     if (path.endsWith('/work-queue')) return route.fulfill({ json: {
       items: [staffCase], page: 1, hasMore: false, statuses: ['Submitted'], asOf: now,
     } })
@@ -95,15 +95,16 @@ test('analytics preserves cohort filters in records and exports while handlers s
   await page.goBack()
   await page.getByRole('link', { name: 'Open reports and export' }).click()
   await expect(page.getByRole('heading', { name: 'Complaint reports' })).toBeVisible()
-  const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export CSV' }).click()
-  const csvStream = await (await downloadPromise).createReadStream()
-  const chunks: Buffer[] = []
-  for await (const chunk of csvStream) chunks.push(Buffer.from(chunk))
-  const csv = Buffer.concat(chunks).toString('utf8')
-  expect(csv).toContain('"Department","\'  =2+2"')
-  expect(csv).toContain('"Priority","Critical"')
-  expect(csv).toContain('"Median hours to first resolution",""')
+  // The server builds the file, so what matters here is that it is asked for the cohort on screen.
+  for (const [label, format] of [['CSV', 'csv'], ['Excel', 'xlsx'], ['PDF', 'pdf']]) {
+    const exportRequest = page.waitForRequest((request) => request.url().includes('/reports/export?'))
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: `Export ${label}` }).click()
+    expect(Object.fromEntries(new URL((await exportRequest).url()).searchParams)).toEqual({
+      format, from: date, to: date, departmentId: '7', categoryId: '9', priority: 'Urgent', handlerId: '4',
+    })
+    expect((await download).suggestedFilename()).toBe(`complaint-report-${date}-to-${date}.${format}`)
+  }
 
   await page.locator('#active-organization').selectOption('3')
   await expect(page.getByRole('heading', { name: 'Operations dashboard' })).toBeVisible()

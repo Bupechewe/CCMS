@@ -50,14 +50,14 @@ public sealed class InvitationTests(SqlServerFixture sqlServer) : IntegrationTes
         using var wrong = await Client.PostAsJsonAsync("/api/auth/register", new
         {
             email = "other@example.invalid", fullName = "Wrong Account", password,
-            confirmPassword = password, invitationToken = token
+            acceptedTerms = "platform:1", confirmPassword = password, invitationToken = token
         });
         Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
 
         using var registered = await Client.PostAsJsonAsync("/api/auth/register", new
         {
             email, fullName = "New Invitee", password,
-            confirmPassword = password, invitationToken = token
+            acceptedTerms = "platform:1", confirmPassword = password, invitationToken = token
         });
         Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
         var verification = new Uri(Regex.Match(WebUtility.HtmlDecode(_emailService.LastHtmlBody), "href=\"([^\"]+)\"").Groups[1].Value);

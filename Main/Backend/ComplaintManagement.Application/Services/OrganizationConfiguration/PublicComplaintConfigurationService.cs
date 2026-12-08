@@ -3,6 +3,7 @@ using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Application.Security;
 using Microsoft.EntityFrameworkCore;
+using ComplaintManagement.Application.Services.Legal;
 using System.Security.Claims;
 using static ComplaintManagement.Application.Common.ServiceHelpers;
 
@@ -24,12 +25,19 @@ public sealed class PublicComplaintConfigurationService(IApplicationDbContext db
                 (o.AllowRegisteredSubmissions || o.AllowGuestSubmissions || o.AllowAnonymousSubmissions))
             .Select(o => new
             {
-                o.Name, o.Description, o.Website, o.PublicContactEmail,
+                o.Id, o.Name, o.Description, o.Website, o.PublicContactEmail,
                 o.AllowRegisteredSubmissions, o.AllowGuestSubmissions,
                 o.AllowAnonymousSubmissions, o.AnonymousRetentionDays
             })
             .SingleOrDefaultAsync(ct);
-        return options is null ? ServiceResults.NotFound() : ServiceResults.Ok(options);
+        if (options is null) return ServiceResults.NotFound();
+        var terms = await LegalService.CurrentAsync(db, options.Id, options.Name, LegalKinds.Terms, ct);
+        return ServiceResults.Ok(new
+        {
+            options.Name, options.Description, options.Website, options.PublicContactEmail,
+            options.AllowRegisteredSubmissions, options.AllowGuestSubmissions,
+            options.AllowAnonymousSubmissions, options.AnonymousRetentionDays, TermsVersion = terms.VersionKey
+        });
     }
 
     public async Task<ServiceResult> GetCategoriesAsync(RequestContext ctx, string slug, int? page, int? pageSize, CancellationToken ct)

@@ -366,6 +366,7 @@ public sealed class ComplaintService(IApplicationDbContext db, IIdempotencyServi
             complaint.ResolutionSummary = null;
             complaint.ClosedAt = null;
             complaint.ClosedByUserId = null;
+            await UnassignLeavingAssigneeAsync(complaint, userId, now, ct);
         }
 
         complaint.WorkflowStateId = target.Id;
@@ -412,6 +413,21 @@ public sealed class ComplaintService(IApplicationDbContext db, IIdempotencyServi
             target.LifecycleStage, complaint.Priority, complaint.ResolvedAt, complaint.ResolvedByUserId,
             complaint.ResolutionSummary, complaint.ClosedAt, complaint.ClosedByUserId,
             complaint.LastReopenedAt, complaint.LastReopenedByUserId, complaint.UpdatedAt
+        });
+    }
+
+    // A reopened complaint must not sit with someone whose account is being deleted.
+    private async Task UnassignLeavingAssigneeAsync(Complaint complaint, int actorUserId, DateTime now, CancellationToken ct)
+    {
+        if (complaint.AssignedToUserId is not int assigneeId ||
+            !await db.Users.AnyAsync(u => u.Id == assigneeId && u.DeletionRequestedAt != null, ct))
+            return;
+
+        complaint.AssignedToUserId = null;
+        db.ComplaintAssignmentHistory.Add(new ComplaintAssignmentHistory
+        {
+            OrganizationId = complaint.OrganizationId, ComplaintId = complaint.Id, PreviousAssigneeUserId = assigneeId,
+            AssignedByUserId = actorUserId, Reason = "The assignee's account is being deleted.", OccurredAt = now
         });
     }
 

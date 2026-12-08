@@ -14,13 +14,13 @@ test('anonymous intake omits identity and returns a reusable private mailbox', a
     const path = new URL(request.url()).pathname
     if (path === portal + '/submission-options') return route.fulfill({ json: {
       name: 'Example', allowRegisteredSubmissions: false, allowGuestSubmissions: false,
-      allowAnonymousSubmissions: true, anonymousRetentionDays: 90,
+      allowAnonymousSubmissions: true, anonymousRetentionDays: 90, termsVersion: 'platform:1',
     } })
     if (path === portal + '/categories' || path === portal + '/departments') return route.fulfill({ json: { items: [] } })
     if (path === portal + '/complaints') {
       expect(request.postDataJSON()).toEqual({
         subject: 'Access concern', description: 'Please investigate.', categoryId: null, departmentId: null,
-        submissionMode: 'anonymous',
+        submissionMode: 'anonymous', acceptedTerms: 'platform:1',
       })
       expect(request.headers().authorization).toBeUndefined()
       return route.fulfill({ status: 201, json: {
@@ -48,6 +48,7 @@ test('anonymous intake omits identity and returns a reusable private mailbox', a
   await expect(page.getByLabel('Email address')).toHaveCount(0)
   await page.getByLabel('Subject', { exact: true }).fill('Access concern')
   await page.getByLabel('Description', { exact: true }).fill('Please investigate.')
+  await page.getByRole('checkbox', { name: /I agree to the terms/ }).check()
   await page.getByRole('button', { name: 'Submit complaint' }).click()
   await expect(page.getByText(credential, { exact: true })).toBeVisible()
   expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(credential)

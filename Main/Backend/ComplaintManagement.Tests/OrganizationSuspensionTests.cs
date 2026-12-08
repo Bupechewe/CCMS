@@ -81,7 +81,7 @@ public sealed class OrganizationSuspensionTests(SqlServerFixture sqlServer) : Pl
         }
 
         using var submitted = await Client.PostAsJsonAsync($"/api/public/organizations/{_organizationASlug}/complaints",
-            new { subject = "New issue", description = "Something happened.", guestName = "Guest", guestEmail = "guest@example.com" }, Ct);
+            new { acceptedTerms = "platform:1", subject = "New issue", description = "Something happened.", guestName = "Guest", guestEmail = "guest@example.com" }, Ct);
         Assert.Equal(HttpStatusCode.NotFound, submitted.StatusCode);
         Assert.False(await Db(db => db.ComplaintMessages.AnyAsync(m => m.ComplaintId == _complaintAId, Ct)));
         Assert.Equal(2, await Db(db => db.Complaints.CountAsync(Ct)));

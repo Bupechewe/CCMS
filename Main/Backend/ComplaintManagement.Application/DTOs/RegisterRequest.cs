@@ -9,4 +9,7 @@ public sealed class RegisterRequest
     public string? ContinueTo { get; set; }
 
     public string? InvitationToken { get; set; }
+
+    /// <summary>The version key of the platform terms the person accepted.</summary>
+    public string? AcceptedTerms { get; set; }
 }

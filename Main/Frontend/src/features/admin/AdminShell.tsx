@@ -1,6 +1,8 @@
 import { ChevronDown, LogOut, Settings, ShieldCheck } from 'lucide-react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { ErrorBoundary, Menu, TabLinks } from '../../components/ui'
+import { FirstUseChecklist } from '../../components/FirstUseChecklist'
+import { LegalLinks } from '../../components/LegalLinks'
 import { useAuth } from '../../stores/auth/useAuth'
 import { useConfirmedSignOut } from '../auth/useConfirmedSignOut'
 import AccountPage from '../../pages/AccountPage'
@@ -55,6 +57,7 @@ export default function AdminShell() {
       <main id="main-content" tabIndex={-1} className="px-4 py-6 sm:px-7">
         <div className="workspace mb-5"><TabLinks tabs={tabs} current={current} label="Administration sections" /></div>
         {state === 'failed' && <p role="alert" className="workspace-error mb-4">Unable to revoke your sessions. Try signing out again.</p>}
+        {pathname === '/admin/accounts' && <FirstUseChecklist />}
         <ErrorBoundary key={pathname} fallback={(reference) => <ErrorPage kind="general-error" reference={reference} />}>
           <div key={pathname} className="page-enter">
             <Routes>
@@ -71,6 +74,7 @@ export default function AdminShell() {
           </div>
         </ErrorBoundary>
       </main>
+      <footer className="px-4 pb-6 sm:px-7"><LegalLinks /></footer>
     </div>
   )
 }
