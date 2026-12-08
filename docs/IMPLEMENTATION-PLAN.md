@@ -100,7 +100,8 @@ A copy of this plan is kept in the project at docs/IMPLEMENTATION-PLAN.md. Both 
 | 4. Animation and feedback | Done | Page transitions with reduced-motion support, skeletons, toasts, busy states, empty states with next actions, error messages by cause with Retry, error boundaries, and server-error and session-expired screens. |
 | 5. Backend foundations | Done | Serilog rolling logs and correlation IDs, one error shape with reference IDs, FluentValidation, database health check, security headers, compression exclusions, trusted-proxy and key-storage settings, idempotent retries, account and SLA auditing, and complete Swagger. 256 backend, 33 frontend and 20 Playwright tests pass. Follow-ups: record old and new values in SLA audit entries; set a retention period for account audit records with the privacy work. |
 | 6. Notifications | Done, one check open | Recipient rules for every event, account inbox, queued email, unread counts and SignalR live updates with server-side checks. 293 backend, 40 frontend and 22 Playwright tests pass. Still open: send a test email through Mailpit, then turn on NotificationDelivery:Enabled after checking the queue. Decisions: named guests get no email; retention is set in Phase 8; hosting notes (one server, WebSockets, no query strings in proxy logs) go into the Phase 9 checks. |
-| 7–9 | Not started |  |
+| 7. Accounts and platform management | Done | Rotating refresh sessions, six-digit reset codes, new password and lockout rules, rate limits, first platform admin, backup-code recovery, a platform admin area with suspension of accounts and organizations, and a content wall that keeps platform accounts out of complaint data. 381 backend, 54 frontend and 26 Playwright tests pass. Open for later phases: account deletion must keep the last platform admin (Phase 8); queue account emails and set Security:CodeHashKey (Phase 9); audit retention (Phase 8). |
+| 8–9 | Not started |  |
 
 ## Work plan
 
@@ -279,7 +280,7 @@ Gate: after each area, the existing tests pass unchanged, the build is clean, an
 - [x] Suspend and restore accounts. Suspension blocks sign-in and ends existing access.
 - [x] Suspend and restore organizations. Block staff and new complaints or messages, keep complainant tracking view-only, and pause staff emails, deadline alerts and scheduled deletion. Before restoring, show what is due for deletion at the next cleanup.
 - [x] Show basic health for the database, email delivery and background jobs.
-- [ ] Add and remove platform admins, using separate accounts with no organization roles. The last active one cannot be removed, suspended or deleted.
+- [x] Add and remove platform admins, using separate accounts with no organization roles. The last active one cannot be removed, suspended or deleted.
 - [x] Require confirmation and a reason for admin changes. Record who acted, what changed, when and why.
 - [x] Block platform admin access to complaint content in the API, including admin search, health and audit views.
 
@@ -290,6 +291,7 @@ Gate: after each area, the existing tests pass unchanged, the build is clean, an
 - [ ] Add privacy and terms pages. The organization confirms their wording. State that data may be kept longer during a suspension.
 - [ ] Record terms acceptance and version, and ask again after a change.
 - [ ] Add account deletion as approved. Role holders transfer duties first, and the last platform administrator cannot be removed.
+- [ ] Account deletion must refuse to remove the last active platform administrator. Decide how long account audit records are kept, and add the cleanup setting (for example AccountAudit:RetentionDays).
 - [ ] Add a short, replayable first-use checklist for each role, saved on the server.
 - [ ] Confirm QuestPDF eligibility, then add PDF exports with QuestPDF and Excel exports with ClosedXML. Check the licences of the package versions installed. Check permissions, audit every export including CSV, and keep spreadsheet formula protection.
 
@@ -299,6 +301,7 @@ Gate: after each area, the existing tests pass unchanged, the build is clean, an
 
 - [ ] Update the main README, replace the web template README and refresh progress and API documents for the new layout.
 - [ ] Set up and test the backup schedule, restore and recovery steps.
+- [ ] Set Security:CodeHashKey in production, create a second platform admin, and queue forgot-password and recovery emails so response timing does not hint whether an account exists.
 - [ ] Choose the server and provider, and check database limits and licence costs. Configure production email, health monitoring and job failure alerts.
 - [ ] Run all tests, extending Playwright coverage to the main journeys.
 - [ ] Check 360 px, 200% zoom, keyboard use, accessibility and a real phone.
