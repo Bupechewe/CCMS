@@ -1,4 +1,5 @@
 using ComplaintManagement.Application.DTOs;
+using ComplaintManagement.Application.Security;
 using FluentValidation;
 
 namespace ComplaintManagement.Application.Validators;
@@ -11,7 +12,8 @@ public sealed class RegisterRequestValidator : AbstractValidator<RegisterRequest
     {
         RuleFor(r => r.FullName).RequiredText("FullName").AtMost("FullName", 200);
         RuleFor(r => r.Email).RequiredText("Email").Email("Email").AtMost("Email", 320);
-        RuleFor(r => r.Password).RequiredText("Password").LengthBetween("Password", 12, 128);
+        RuleFor(r => r.Password).RequiredText("Password").LengthBetween("Password",
+            AccountSecurityRules.MinimumPasswordLength, AccountSecurityRules.MaximumPasswordLength);
         RuleFor(r => r.ConfirmPassword).RequiredText("ConfirmPassword")
             .Equal(r => r.Password).WithMessage("'ConfirmPassword' and 'Password' do not match.");
         RuleFor(r => r.ContinueTo).AtMost("ContinueTo", 200);
@@ -63,9 +65,10 @@ public sealed class ResetPasswordRequestValidator : AbstractValidator<ResetPassw
 
     public ResetPasswordRequestValidator()
     {
-        RuleFor(r => r.UserId).RequiredText("UserId");
-        RuleFor(r => r.Token).RequiredText("Token");
-        RuleFor(r => r.NewPassword).RequiredText("NewPassword").LengthBetween("NewPassword", 12, 128);
+        RuleFor(r => r.Email).RequiredText("Email").Email("Email").AtMost("Email", 320);
+        RuleFor(r => r.Code).RequiredText("Code").AtMost("Code", 20);
+        RuleFor(r => r.NewPassword).RequiredText("NewPassword").LengthBetween("NewPassword",
+            AccountSecurityRules.MinimumPasswordLength, AccountSecurityRules.MaximumPasswordLength);
         RuleFor(r => r.ConfirmPassword).RequiredText("ConfirmPassword")
             .Equal(r => r.NewPassword).WithMessage("'ConfirmPassword' and 'NewPassword' do not match.");
     }

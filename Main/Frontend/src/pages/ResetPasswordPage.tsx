@@ -1,24 +1,20 @@
-import { useState } from 'react'
-import { usePageTitle } from '../components/ui/usePageTitle'
-import axios from 'axios'
+import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowLeft, ArrowRight, ClipboardList, LockKeyhole } from 'lucide-react'
+import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { useForm } from 'react-hook-form'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { z } from 'zod'
-import '../config/validation'
-import { resetPassword } from '../api/auth'
+import { forgotPassword, resetPassword } from '../api/auth'
+import { apiError, refusalMessage } from '../api/api-error'
+import { AuthLayout, Field } from '../components/AuthLayout'
+import { Button, ErrorReference, Message, usePageTitle } from '../components/ui'
+import { emailCodeSchema, PASSWORD_HINT, passwordSchema } from '../config/password'
 
 const schema = z
   .object({
-    newPassword: z
-      .string()
-      .min(12, 'Use at least 12 characters.')
-      .max(128, 'Use no more than 128 characters.')
-      .regex(/[A-Z]/, 'Include an uppercase letter.')
-      .regex(/[a-z]/, 'Include a lowercase letter.')
-      .regex(/[0-9]/, 'Include a number.')
-      .regex(/[^a-zA-Z0-9]/, 'Include a special character.'),
+    email: z.string().trim().pipe(z.email('Enter a valid email address.')),
+    code: emailCodeSchema,
+    newPassword: passwordSchema,
     confirmPassword: z.string().min(1, 'Confirm your new password.'),
   })
   .refine((values) => values.newPassword === values.confirmPassword, {
@@ -28,219 +24,103 @@ const schema = z
 
 type FormValues = z.infer<typeof schema>
 
-function getResetError(error: unknown): string {
-  if (!axios.isAxiosError(error)) {
-    return 'An unexpected error occurred. Please try again.'
-  }
-
-  switch (error.response?.status) {
-    case 400:
-      return 'This reset link is invalid or expired, or the new password was rejected. Request another link if necessary.'
-    case 429:
-      return 'Too many requests. Please try again later.'
-    default:
-      return error.response
-        ? 'Unable to reset your password. Please try again.'
-        : 'Unable to reach the server. Check that the API is running.'
-  }
-}
+/** The server accepts one code request a minute for an account. */
+const RESEND_SECONDS = 60
 
 export default function ResetPasswordPage() {
   usePageTitle('Choose a new password')
-  const [searchParams] = useSearchParams()
-  const userId = searchParams.get('userId')
-  const token = searchParams.get('token')
-
+  const arrived = useLocation().state as { email?: unknown; message?: unknown } | null
+  const sentMessage = typeof arrived?.message === 'string' ? arrived.message : undefined
   const [completed, setCompleted] = useState(false)
-  const [serverError, setServerError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<{ message: string; error: unknown }>()
+  const [notice, setNotice] = useState(sentMessage)
+  const [wait, setWait] = useState(sentMessage ? RESEND_SECONDS : 0)
+  const [resending, setResending] = useState(false)
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm<FormValues>({
+  useEffect(() => {
+    if (wait <= 0) return
+    const timer = window.setTimeout(() => setWait(wait - 1), 1000)
+    return () => window.clearTimeout(timer)
+  }, [wait])
+
+  const { register, handleSubmit, trigger, getValues, formState: { errors, isSubmitting } } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      newPassword: '',
-      confirmPassword: '',
+      email: typeof arrived?.email === 'string' ? arrived.email : '',
+      code: '', newPassword: '', confirmPassword: '',
     },
   })
 
   async function onSubmit(values: FormValues) {
-    if (!userId || !token) return
-
-    setServerError(null)
-
+    setFailure(undefined)
     try {
-      await resetPassword({
-        userId,
-        token,
-        newPassword: values.newPassword,
-        confirmPassword: values.confirmPassword,
-      })
-
+      await resetPassword(values)
       setCompleted(true)
-      // Remove the sensitive reset token from the browser address bar.
-      window.history.replaceState(null, '', '/reset-password')
     } catch (error) {
-      setServerError(getResetError(error))
+      const message = apiError(error)?.status === 400
+        ? refusalMessage(error, 'That code is not correct or has expired. Request a new code.')
+        : refusalMessage(error, 'Unable to reset your password. Please try again.')
+      setFailure({ message, error })
+    }
+  }
+
+  async function sendAnotherCode() {
+    if (!await trigger('email', { shouldFocus: true })) return
+    setFailure(undefined)
+    setResending(true)
+    try {
+      const result = await forgotPassword({ email: getValues('email').trim() })
+      setNotice(result.message)
+      setWait(RESEND_SECONDS)
+    } catch (error) {
+      setFailure({ message: refusalMessage(error, 'Unable to send a code right now.'), error })
+    } finally {
+      setResending(false)
     }
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
-      <div className="w-full max-w-md">
-        <div className="mb-8 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-white">
-            <ClipboardList size={28} aria-hidden="true" />
-          </div>
-          <h1 className="mt-6 text-3xl font-bold text-slate-900">
-            Set a new password
-          </h1>
-          <p className="mt-2 text-sm text-slate-600">
-            Secure your existing CCMS account.
+    <AuthLayout title="Set a new password" description="Use the 6-digit code we emailed to you.">
+      {completed ? (
+        <div role="status" className="page-enter">
+          <h2 className="text-xl font-semibold text-slate-900">Password updated</h2>
+          <p className="mt-3 text-sm leading-6 text-slate-600">
+            Your password has been reset and every device has been signed out. Sign in with your new password.
           </p>
+          <Link to="/login" className="mt-6 inline-flex items-center gap-2 font-semibold text-link">
+            Continue to sign in
+            <ArrowRight size={17} aria-hidden="true" />
+          </Link>
         </div>
-
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          {completed ? (
-            <div role="status">
-              <h2 className="text-xl font-semibold text-slate-900">
-                Password updated
-              </h2>
-              <p className="mt-3 text-sm leading-6 text-slate-600">
-                Your password has been reset successfully.
-                You can now sign in with your new password.
-              </p>
-              <Link
-                to="/login"
-                className="mt-6 inline-flex items-center gap-2 font-semibold text-link"
-              >
-                Continue to sign in
-                <ArrowRight size={17} aria-hidden="true" />
-              </Link>
-            </div>
-          ) : !userId || !token ? (
-            <div role="alert">
-              <h2 className="text-xl font-semibold text-slate-900">
-                Invalid recovery link
-              </h2>
-              <p className="mt-3 text-sm text-slate-600">
-                This link is missing the information required to reset your password.
-              </p>
-              <Link
-                to="/forgot-password"
-                className="mt-6 inline-flex items-center gap-2 font-semibold text-link"
-              >
-                Request a new reset link
-                <ArrowRight size={17} aria-hidden="true" />
-              </Link>
-            </div>
-          ) : (
-            <>
-              <h2 className="text-xl font-semibold text-slate-900">
-                Choose your new password
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-slate-600">
-                Use at least 12 characters, including uppercase and lowercase
-                letters, a number, and a special character.
-              </p>
-
-              <form
-                className="mt-6 space-y-5"
-                onSubmit={handleSubmit(onSubmit)}
-                noValidate
-              >
-                <div>
-                  <label
-                    htmlFor="new-password"
-                    className="mb-2 block text-sm font-medium text-slate-700"
-                  >
-                    New password
-                  </label>
-                  <div className="relative">
-                    <LockKeyhole
-                      size={18}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-3 top-3 text-slate-400"
-                    />
-                    <input
-                      id="new-password"
-                      type="password"
-                      autoComplete="new-password"
-                      aria-invalid={Boolean(errors.newPassword)}
-                      aria-describedby={errors.newPassword ? 'new-password-error' : undefined}
-                      className="w-full rounded-xl border border-slate-300 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-ring"
-                      {...register('newPassword')}
-                    />
-                  </div>
-                  {errors.newPassword && (
-                    <p id="new-password-error" role="alert" className="mt-2 text-xs text-red-600">
-                      {errors.newPassword.message}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="confirm-new-password"
-                    className="mb-2 block text-sm font-medium text-slate-700"
-                  >
-                    Confirm new password
-                  </label>
-                  <div className="relative">
-                    <LockKeyhole
-                      size={18}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-3 top-3 text-slate-400"
-                    />
-                    <input
-                      id="confirm-new-password"
-                      type="password"
-                      autoComplete="new-password"
-                      aria-invalid={Boolean(errors.confirmPassword)}
-                      aria-describedby={errors.confirmPassword ? 'confirm-new-password-error' : undefined}
-                      className="w-full rounded-xl border border-slate-300 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-ring"
-                      {...register('confirmPassword')}
-                    />
-                  </div>
-                  {errors.confirmPassword && (
-                    <p id="confirm-new-password-error" role="alert" className="mt-2 text-xs text-red-600">
-                      {errors.confirmPassword.message}
-                    </p>
-                  )}
-                </div>
-
-                {serverError && (
-                  <div
-                    role="alert"
-                    className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-                  >
-                    {serverError}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white hover:bg-primary-hover disabled:cursor-wait disabled:opacity-60"
-                >
-                  {isSubmitting ? 'Updating password...' : 'Reset password'}
-                  {!isSubmitting && <ArrowRight size={18} aria-hidden="true" />}
-                </button>
-              </form>
-
-              <Link
-                to="/login"
-                className="mt-6 inline-flex items-center gap-2 text-sm text-slate-600 hover:text-link-hover"
-              >
-                <ArrowLeft size={16} aria-hidden="true" />
-                Back to sign in
-              </Link>
-            </>
-          )}
-        </section>
-      </div>
-    </main>
+      ) : (
+        <>
+          {notice && <Message tone="info">{notice} A code works for 20 minutes.</Message>}
+          <form className="mt-4 space-y-5" onSubmit={handleSubmit(onSubmit)} noValidate>
+            <Field id="reset-email" label="Email address" type="email" autoComplete="email"
+              error={errors.email?.message} {...register('email')} />
+            <Field id="reset-code" label="6-digit code" inputMode="numeric" autoComplete="one-time-code"
+              error={errors.code?.message} {...register('code')} />
+            <Field id="new-password" label="New password" type="password" autoComplete="new-password"
+              hint={PASSWORD_HINT} error={errors.newPassword?.message} {...register('newPassword')} />
+            <Field id="confirm-new-password" label="Confirm new password" type="password" autoComplete="new-password"
+              error={errors.confirmPassword?.message} {...register('confirmPassword')} />
+            {failure && <Message tone="error">{failure.message}<ErrorReference error={failure.error} /></Message>}
+            <Button type="submit" className="!w-full" busy={isSubmitting} busyLabel="Updating password...">
+              Reset password
+            </Button>
+          </form>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <button type="button" className="ui-link-button disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={wait > 0 || resending} onClick={() => void sendAnotherCode()}>
+              {wait > 0 ? `Send a new code in ${wait}s` : resending ? 'Sending...' : 'Send a new code'}
+            </button>
+            <Link to="/login" className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-link-hover">
+              <ArrowLeft size={16} aria-hidden="true" />
+              Back to sign in
+            </Link>
+          </div>
+        </>
+      )}
+    </AuthLayout>
   )
 }

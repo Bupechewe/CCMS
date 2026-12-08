@@ -1,4 +1,3 @@
-import axios from 'axios'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   BarChart3,
@@ -20,22 +19,27 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
 import { AuthProvider } from '../stores/auth/AuthContext'
 import { QueryProvider } from './QueryProvider'
-import { ConfirmProvider, ErrorBoundary, Menu, Skeleton, TabLinks, ToastProvider, useConfirm } from '../components/ui'
+import { ConfirmProvider, ErrorBoundary, Menu, Message, Skeleton, TabLinks, ToastProvider } from '../components/ui'
 import NotificationBell from '../components/NotificationBell'
 import { LiveUpdatesProvider } from '../features/live/LiveUpdatesProvider'
 import { useLiveQueue } from '../features/live/live-context'
 import ProtectedRoute from '../features/auth/ProtectedRoute'
 import { useAuth } from '../stores/auth/useAuth'
 import { OrganizationProvider } from '../stores/organizations/OrganizationProvider'
-import { revokeSessions } from '../api/auth'
+import { getAccountContext } from '../api/auth'
+import { useConfirmedSignOut } from '../features/auth/useConfirmedSignOut'
 import { useActiveOrganization } from '../stores/organizations/useActiveOrganization'
 import { canAdminister, getWorkspaceRole, workspaceRoleLabel } from '../stores/organizations/workspaceRoles'
 import { acceptsOrganizationParameter } from '../stores/organizations/organization-parameter'
 import { ComplaintPortalEntryPage, CreateOrganizationEntryPage, PublicLandingPage } from '../pages/PublicEntryPages'
 import '../styles/App.css'
 
+const RecoverAccountPage = lazy(() => import('../pages/RecoverAccountPage'))
+const ForcedPasswordPage = lazy(() => import('../pages/ForcedPasswordPage'))
+const AdminShell = lazy(() => import('../features/admin/AdminShell'))
 const LoginPage = lazy(() => import('../pages/LoginPage'))
 const RegistrationPage = lazy(() => import('../pages/RegistrationPage'))
 const VerifyEmailPage = lazy(() => import('../pages/VerifyEmailPage'))
@@ -88,7 +92,10 @@ function AppShell() {
   }, [mobileMenuOpen])
 
   const [switchError, setSwitchError] = useState(false)
-  const [signOutState, setSignOutState] = useState<'idle' | 'pending' | 'failed'>('idle')
+  const { state: signOutState, signOutEverywhere } = useConfirmedSignOut()
+  // Suspended organizations are left out of the workspace list, so they are named here.
+  const account = useQuery({ queryKey: ['account'], queryFn: getAccountContext, staleTime: 60_000 })
+  const suspended = account.data?.suspendedOrganizations ?? []
   const {
     activeOrganization,
     organizations,
@@ -98,8 +105,7 @@ function AppShell() {
     isSwitching,
     selectOrganization,
   } = useActiveOrganization()
-  const { signOut, user } = useAuth()
-  const confirm = useConfirm()
+  const { user } = useAuth()
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
   const requestedOrganization = acceptsOrganizationParameter(pathname)
@@ -167,26 +173,6 @@ function AppShell() {
   function organizationRoute(allowed: boolean, page: ReactNode) {
     if (isLoading) return <p role="status">Loading organization permissions…</p>
     return allowed ? page : <ErrorPage kind="access-denied" />
-  }
-
-  async function handleSignOut() {
-    const confirmed = await confirm({
-      title: 'Sign out?',
-      message: 'Signing out ends your session on all of your devices, not only this one.',
-      confirmLabel: 'Sign out',
-    })
-    if (!confirmed) return
-    setSignOutState('pending')
-    try {
-      await revokeSessions()
-    } catch (error) {
-      if (!axios.isAxiosError(error) || error.response?.status !== 401) {
-        setSignOutState('failed')
-        return
-      }
-    }
-    signOut()
-    void navigate('/login', { replace: true })
   }
 
   return (
@@ -320,7 +306,7 @@ function AppShell() {
               heading={<><strong className="block text-sm text-ink">{user?.fullName}</strong><span className="text-xs text-muted">{workspaceRoleLabel[role]}</span></>}
               actions={[
                 { label: 'Account', icon: <Settings size={17} aria-hidden="true" />, onSelect: () => void navigate('/account') },
-                { label: signOutState === 'pending' ? 'Signing out…' : 'Sign out', icon: <LogOut size={17} aria-hidden="true" />, onSelect: () => void handleSignOut() },
+                { label: signOutState === 'pending' ? 'Signing out…' : 'Sign out', icon: <LogOut size={17} aria-hidden="true" />, onSelect: () => void signOutEverywhere() },
               ]}
             />
           </div>
@@ -331,6 +317,12 @@ function AppShell() {
           {onSettingsPage && <div className="workspace mb-5"><TabLinks tabs={settingsTabs} current={pathname} label="Settings sections" /></div>}
           <Suspense fallback={<div className="py-6"><Skeleton label="Loading page..." rows={5} /></div>}>
             <div key={pathname} className="page-enter">
+            {suspended.length > 0 && (
+              <Message tone="warning" className="mb-4">
+                {suspended.map((organization) => organization.name).join(', ')} {suspended.length === 1 ? 'is' : 'are'} suspended
+                by the platform and unavailable until restored.
+              </Message>
+            )}
             {switchError && <p role="alert" className="workspace-error mb-4">Unable to switch organizations. Check that you still have access and try again.</p>}
             {signOutState === 'failed' && <p role="alert" className="workspace-error mb-4">Unable to revoke your sessions. Try signing out again.</p>}
             {isSwitching ? <p role="status">Switching organization…</p>
@@ -369,6 +361,7 @@ function AppShell() {
                 <Route path="/settings/setup" element={organizationRoute(administer, <OrganizationSetupPage />)} />
                 <Route path="/settings/configuration" element={organizationRoute(administer, <OrganizationConfigurationPage />)} />
                 <Route path="/settings/workflows" element={organizationRoute(administer, <WorkflowConfigurationPage />)} />
+                <Route path="/admin/*" element={<ErrorPage kind="access-denied" />} />
                 <Route path="/access-denied" element={<ErrorPage kind="access-denied" />} />
                 <Route path="/not-found" element={<ErrorPage kind="not-found" />} />
                 <Route path="*" element={<ErrorPage kind="not-found" />} />
@@ -380,6 +373,22 @@ function AppShell() {
         </main>
       </div>
     </div>
+  )
+}
+
+/** Chooses what a signed-in account sees. */
+function SignedInArea() {
+  const { user } = useAuth()
+  if (user?.mustChangePassword) return <Suspense fallback={null}><ForcedPasswordPage /></Suspense>
+  if (user?.isPlatformAdmin) {
+    return <Suspense fallback={<div className="p-6"><Skeleton label="Loading page..." rows={5} /></div>}><AdminShell /></Suspense>
+  }
+  return (
+    <LiveUpdatesProvider>
+      <OrganizationProvider>
+        <AppShell />
+      </OrganizationProvider>
+    </LiveUpdatesProvider>
   )
 }
 
@@ -403,6 +412,7 @@ function App() {
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/resend-verification" element={<ForgotPasswordPage key="verification" verification />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/recover" element={<RecoverAccountPage />} />
             <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
             <Route path="/public/organizations/:slug" element={<PublicComplaintPortalPage />} />
             <Route path="/public/complaints/:reference/confirmation" element={<PublicComplaintConfirmationPage />} />
@@ -411,11 +421,7 @@ function App() {
               path="/*"
               element={
                 <ProtectedRoute>
-                  <LiveUpdatesProvider>
-                    <OrganizationProvider>
-                      <AppShell />
-                    </OrganizationProvider>
-                  </LiveUpdatesProvider>
+                  <SignedInArea />
                 </ProtectedRoute>
               }
             />

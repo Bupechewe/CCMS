@@ -4,12 +4,14 @@ using Microsoft.AspNetCore.SignalR;
 namespace ComplaintManagement.Api.LiveUpdates;
 
 /// <summary>One open connection and the groups the server let it join.</summary>
-internal sealed class LiveConnection(HubCallerContext context, int userId, string sessionVersion, DateTime expiresAt)
+internal sealed class LiveConnection(
+    HubCallerContext context, int userId, string sessionVersion, DateTime expiresAt, Guid? sessionFamily)
 {
     public HubCallerContext Context { get; } = context;
     public int UserId { get; } = userId;
     public string SessionVersion { get; } = sessionVersion;
     public DateTime ExpiresAt { get; } = expiresAt;
+    public Guid? SessionFamily { get; } = sessionFamily;
 
     /// <summary>Complaint id to organization id.</summary>
     public ConcurrentDictionary<int, int> Complaints { get; } = new();

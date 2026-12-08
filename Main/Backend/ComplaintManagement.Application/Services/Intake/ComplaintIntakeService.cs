@@ -267,6 +267,8 @@ public sealed class ComplaintIntakeService(IApplicationDbContext db, IIdempotenc
         var complaint = await PublicComplaintAccess.CredentialComplaints(reference, ctx, db).AsNoTracking()
             .SingleOrDefaultAsync(ct);
         if (complaint is null) return ServiceResults.NotFound();
+        if (await OrganizationSuspension.IsSuspendedAsync(db, complaint.OrganizationId, ct))
+            return OrganizationSuspension.ReadOnlyRefusal();
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Complaints.FromSql(

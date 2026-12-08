@@ -3,6 +3,7 @@ using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Services.Complaints;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ComplaintManagement.Api.Controllers;
 
@@ -15,6 +16,7 @@ public sealed class ComplaintWorkspaceController : ControllerBase
     /// <remarks>Access: Owner, Administrator or Member (all complaints); ComplaintHandler (assigned only).</remarks>
     [ProducesResponseType<QueueResponse>(200)]
     [HttpGet("organizations/{organizationId:int}/work-queue")]
+    [EnableRateLimiting("queue-search")]
     public Task<IResult> GetQueueAsync(int organizationId, [FromQuery] ComplaintCohortFilters filters, string? search, string? focus, string? sort, int? page, DateOnly? from, DateOnly? to, CancellationToken ct, [FromServices] IComplaintWorkspaceService service)
         => this.RunAsync(ctx => service.GetQueueAsync(ctx, organizationId, filters, search, focus, sort, page, from, to, ct));
 

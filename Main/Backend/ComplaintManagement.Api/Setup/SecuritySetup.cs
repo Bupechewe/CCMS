@@ -1,4 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
 using ComplaintManagement.Api.Security;
+using ComplaintManagement.Application.Security;
 using ComplaintManagement.Domain.Entities;
 using ComplaintManagement.Infrastructure.Data;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -15,9 +18,12 @@ internal static class SecuritySetup
     internal static void AddCcmsSecurity(this WebApplicationBuilder builder)
     {
         AddIdentity(builder.Services);
+        AddSecretHashing(builder);
+        builder.Services.AddSingleton<SignInThrottle>();
         AddJwt(builder.Services, builder.Configuration);
         AddCors(builder.Services);
-        builder.Services.AddAuthorization();
+        builder.Services.AddAuthorization(options => options.AddPolicy(PlatformAccess.Policy,
+            policy => policy.RequireAuthenticatedUser().RequireClaim(PlatformAccess.Claim, "true")));
     }
 
     private static void AddIdentity(IServiceCollection services)
@@ -26,13 +32,13 @@ internal static class SecuritySetup
             .AddIdentityCore<User>(options =>
             {
                 options.User.RequireUniqueEmail = true;
-                options.Password.RequiredLength = 12;
+                options.Password.RequiredLength = AccountSecurityRules.MinimumPasswordLength;
                 options.Password.RequireDigit = true;
                 options.Password.RequireLowercase = true;
                 options.Password.RequireUppercase = true;
                 options.Password.RequireNonAlphanumeric = true;
-                options.Lockout.MaxFailedAccessAttempts = 5;
-                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+                options.Lockout.MaxFailedAccessAttempts = AccountSecurityRules.MaximumFailedSignIns;
+                options.Lockout.DefaultLockoutTimeSpan = AccountSecurityRules.LockoutDuration;
                 options.Lockout.AllowedForNewUsers = true;
                 options.SignIn.RequireConfirmedEmail = true;
             })
@@ -88,6 +94,42 @@ internal static class SecuritySetup
                     ClockSkew = TimeSpan.FromSeconds(30)
                 };
             });
+    }
+
+    /// <summary>
+    /// "Security:CodeHashKey" (Base64, at least 32 bytes) keys the hashes of emailed codes, backup codes and
+    /// refresh tokens; "Security:PreviousCodeHashKeys" lists replaced keys. Production must set it. Elsewhere a
+    /// missing key is derived from the sign-in signing key.
+    /// </summary>
+    private static void AddSecretHashing(WebApplicationBuilder builder)
+    {
+        var production = builder.Environment.IsProduction();
+        builder.Services.AddOptions<SecretHashOptions>()
+            .Configure<IConfiguration>((options, configuration) =>
+            {
+                var configured = configuration["Security:CodeHashKey"];
+                options.Key = !string.IsNullOrWhiteSpace(configured) ? DecodeKey(configured)
+                    : production ? throw new InvalidOperationException("Security:CodeHashKey is required in production.")
+                    : HKDF.DeriveKey(HashAlgorithmName.SHA256, DecodeKey(configuration["Jwt:SigningKey"]!), 32,
+                        info: Encoding.UTF8.GetBytes("CCMS.CodeHash.v1"));
+                foreach (var previous in configuration.GetSection("Security:PreviousCodeHashKeys").Get<string[]>() ?? [])
+                    if (!string.IsNullOrWhiteSpace(previous)) options.PreviousKeys.Add(DecodeKey(previous));
+            })
+            .ValidateOnStart();
+    }
+
+    private static byte[] DecodeKey(string value)
+    {
+        try
+        {
+            var bytes = Convert.FromBase64String(value);
+            if (bytes.Length >= 32) return bytes;
+        }
+        catch (FormatException)
+        {
+        }
+
+        throw new InvalidOperationException("Secret hashing keys must be Base64 and contain at least 32 bytes.");
     }
 
     // Resolve frontend origins through DI when CORS options are configured.

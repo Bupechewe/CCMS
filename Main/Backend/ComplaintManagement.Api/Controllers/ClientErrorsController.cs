@@ -7,12 +7,16 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
+using ComplaintManagement.Api.Security;
+
 namespace ComplaintManagement.Api.Controllers;
 
 /// <summary>Receives errors from the web application. Nothing is stored beyond the log.</summary>
 [ApiController]
 [Route("api")]
 [AllowAnonymous]
+[AllowPlatformAccount]
+[AllowBeforePasswordChange]
 [EnableRateLimiting("client-errors")]
 public sealed class ClientErrorsController : ControllerBase
 {

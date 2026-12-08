@@ -11,13 +11,15 @@ import { ErrorReference } from './ui/ErrorReference'
 
 const fileLimit = 10 * 1024 * 1024
 
-export default function ComplaintAttachments({ scope, canManageInternal = false, anonymous = false, onChanged, liveVersion = 0 }: {
+export default function ComplaintAttachments({ scope, canManageInternal = false, anonymous = false, onChanged, liveVersion = 0, readOnly = false }: {
   scope: AttachmentScope
   canManageInternal?: boolean
   anonymous?: boolean
   onChanged?: () => void
   /** Grows when the complaint changed elsewhere, so the list is read again. */
   liveVersion?: number
+  /** Files can be listed and downloaded but not added or removed. */
+  readOnly?: boolean
 }) {
   const confirm = useConfirm()
   const organizationId = scope.kind === 'staff' ? scope.organizationId : undefined
@@ -128,6 +130,7 @@ export default function ComplaintAttachments({ scope, canManageInternal = false,
 
   return (
     <WorkspacePanel title={target.kind === 'public' ? 'Evidence and attachments' : 'Attachments'}>
+      {!readOnly && <>
       <p id={`${fieldId}-rules`} className="workspace-meta">
         PDF, PNG, JPEG, or UTF-8 text. Up to 10 MB per file, with a retained limit of 20 files and 50 MB per complaint.
         {target.kind === 'public' && ' Your uploads are visible to the staff working on this complaint.'}
@@ -155,6 +158,7 @@ export default function ComplaintAttachments({ scope, canManageInternal = false,
           <Upload size={16} aria-hidden="true" />Upload file
         </button>
       </form>
+      </>}
       {action === 'upload' && (
         <div>
           <p className="workspace-meta" role="status">{progress === 100 ? 'Upload received. Validating and saving…' : 'Uploading attachment…'}</p>

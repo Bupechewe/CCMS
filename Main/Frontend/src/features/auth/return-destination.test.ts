@@ -17,6 +17,11 @@ describe('returnDestination', () => {
     expect(returnDestination('/reports?from=2026-01-01')).toBe('/reports?from=2026-01-01')
   })
 
+  it('returns a platform administrator to the page they were on', () => {
+    for (const route of ['/admin/accounts', '/admin/accounts/42', '/admin/organizations/7', '/admin/audit?userId=3'])
+      expect(returnDestination(route)).toBe(route)
+  })
+
   it.each(['https://example.com', '//example.com', '/\\example.com', '/settings/../login', '/unknown', undefined])(
     'sends %s to the dashboard', (value) => {
       expect(returnDestination(value)).toBe('/dashboard')

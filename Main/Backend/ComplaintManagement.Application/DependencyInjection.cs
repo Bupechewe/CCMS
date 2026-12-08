@@ -10,6 +10,7 @@ using ComplaintManagement.Application.Services.Notifications;
 using ComplaintManagement.Application.Services.OrganizationConfiguration;
 using ComplaintManagement.Application.Services.Reporting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ComplaintManagement.Application;
 
@@ -45,6 +46,18 @@ public static class DependencyInjection
         services.AddScoped<IAttachmentService, AttachmentService>();
         services.AddScoped<IIdempotencyService, IdempotencyService>();
         services.AddScoped<IAccountAudit, AccountAudit>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<Security.SecretHasher>();
+        services.AddScoped<IAccountSessions, AccountSessions>();
+        services.AddScoped<IAccountCodeService, AccountCodeService>();
+        services.AddScoped<ISignInGuard, SignInGuard>();
+        services.AddScoped<IPasswordResetService, PasswordResetService>();
+        services.AddScoped<Services.Platform.PlatformAdminBootstrapper>();
+        services.AddScoped<IBackupCodeService, BackupCodeService>();
+        services.AddScoped<IAccountRecoveryService, AccountRecoveryService>();
+        services.AddSingleton<Common.JobMonitor>();
+        services.AddScoped<Services.Platform.IPlatformQueryService, Services.Platform.PlatformQueryService>();
+        services.AddScoped<Services.Platform.IPlatformActionService, Services.Platform.PlatformActionService>();
         return services;
     }
 }

@@ -5,10 +5,14 @@ using ComplaintManagement.Api.Errors;
 using ComplaintManagement.Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
+using ComplaintManagement.Api.Security;
+
 namespace ComplaintManagement.Api.Controllers;
 
 [ApiController]
 [Route("api")]
+[AllowPlatformAccount]
+[AllowBeforePasswordChange]
 public sealed class HealthController : ControllerBase
 {
     /// <summary>Whether the service is healthy.</summary>

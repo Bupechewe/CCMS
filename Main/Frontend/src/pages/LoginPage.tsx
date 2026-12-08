@@ -8,6 +8,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { z } from 'zod'
 import '../config/validation'
 import { login } from '../api/auth'
+import { apiError } from '../api/api-error'
 import { useAuth } from '../stores/auth/useAuth'
 import { entryDestination, rememberRegistrationDestination } from '../features/auth/entry-continuation'
 import { returnDestination } from '../features/auth/return-destination'
@@ -31,9 +32,12 @@ function getLoginError(error: unknown): string {
     case 401:
       return 'Incorrect email or password.'
     case 403:
-      return 'Please verify your email address before signing in.'
+      return apiError(error)?.code === 'account_suspended'
+        ? apiError(error)?.message ?? 'This account is suspended. Contact a platform administrator.'
+        : 'Please verify your email address before signing in.'
     case 423:
-      return 'Your account is temporarily locked. Please try again later.'
+      // The server says how long the lock lasts.
+      return apiError(error)?.message ?? 'Your account is temporarily locked. Please try again later.'
     case 429:
       return 'Too many attempts. Please try again later.'
     default:
@@ -91,7 +95,7 @@ export default function LoginPage({ embedded = false }: { embedded?: boolean }) 
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 sm:px-6">
-      <div className="w-full max-w-md">
+      <div className="page-enter w-full max-w-md">
         <div className="mb-8 text-center">
           <div className="mb-5"><PublicHomeLink /></div>
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-white shadow-lg shadow-ring">
@@ -215,6 +219,11 @@ export default function LoginPage({ embedded = false }: { embedded?: boolean }) 
               </form>
 
               <p className="mt-6 text-center text-sm">
+                <Link to="/recover" className="font-semibold text-link hover:text-link-hover">
+                  Recover with a backup code
+                </Link>
+              </p>
+              <p className="mt-3 text-center text-sm">
                 <Link to="/resend-verification" className="font-semibold text-link hover:text-link-hover">
                   Resend verification email
                 </Link>

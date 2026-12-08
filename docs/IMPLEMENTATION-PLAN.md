@@ -268,20 +268,20 @@ Gate: after each area, the existing tests pass unchanged, the build is clean, an
 
 ### Phase 7: Accounts and platform management
 
-- [ ] Apply the approved password-reset, password, lockout and rate-limit rules.
-- [ ] Add the approved session design, with token rotation, reuse detection, revocation and request-forgery protection.
-- [ ] At startup, create the first platform admin if none exists. Use a default account in development settings only. A live server reads secrets from outside Git and has no default. Force a password change, never promote an existing user, and log a warning if setup cannot proceed.
-- [ ] Add platform-admin reset and unlock, and an account audit view. A reset emails a code to the user, never to the admin, and does not let admins change user emails. Let users create backup codes in account settings. Show them once, store only hashes, allow one use each and limit attempts. Recovery verifies the new email, ends existing sessions and is audited.
+- [x] Apply the approved password-reset, password, lockout and rate-limit rules.
+- [x] Add the approved session design, with token rotation, reuse detection, revocation and request-forgery protection.
+- [x] At startup, create the first platform admin if none exists. Use a default account in development settings only. A live server reads secrets from outside Git and has no default. Force a password change, never promote an existing user, and log a warning if setup cannot proceed.
+- [x] Add platform-admin reset and unlock, and an account audit view. A reset emails a code to the user, never to the admin, and does not let admins change user emails. Let users create backup codes in account settings. Show them once, store only hashes, allow one use each and limit attempts. Recovery verifies the new email, ends existing sessions and is audited.
 
 **Platform management**
 
-- [ ] Add a platform admin area where admins can search accounts and organizations.
-- [ ] Suspend and restore accounts. Suspension blocks sign-in and ends existing access.
-- [ ] Suspend and restore organizations. Block staff and new complaints or messages, keep complainant tracking view-only, and pause staff emails, deadline alerts and scheduled deletion. Before restoring, show what is due for deletion at the next cleanup.
-- [ ] Show basic health for the database, email delivery and background jobs.
+- [x] Add a platform admin area where admins can search accounts and organizations.
+- [x] Suspend and restore accounts. Suspension blocks sign-in and ends existing access.
+- [x] Suspend and restore organizations. Block staff and new complaints or messages, keep complainant tracking view-only, and pause staff emails, deadline alerts and scheduled deletion. Before restoring, show what is due for deletion at the next cleanup.
+- [x] Show basic health for the database, email delivery and background jobs.
 - [ ] Add and remove platform admins, using separate accounts with no organization roles. The last active one cannot be removed, suspended or deleted.
-- [ ] Require confirmation and a reason for admin changes. Record who acted, what changed, when and why.
-- [ ] Block platform admin access to complaint content in the API, including admin search, health and audit views.
+- [x] Require confirmation and a reason for admin changes. Record who acted, what changed, when and why.
+- [x] Block platform admin access to complaint content in the API, including admin search, health and audit views.
 
 **Gate:** tests cover recovery, expiry, refresh, revocation and cross-organization access. They also cover suspension, the last-admin rule and the complaint content block.
 

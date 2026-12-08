@@ -15,7 +15,9 @@ internal static class ServiceResultExtensions
         AccountUser = http.Items.TryGetValue(typeof(AccountSession), out var account) ? account as User : null,
         GuestAccessToken = http.Request.Headers["X-Guest-Access-Token"].ToString(),
         HasAuthorizationHeader = http.Request.Headers.ContainsKey("Authorization"),
-        IdempotencyKey = http.Request.Headers.TryGetValue("Idempotency-Key", out var key) ? key.ToString() : null
+        IdempotencyKey = http.Request.Headers.TryGetValue("Idempotency-Key", out var key) ? key.ToString() : null,
+        IpAddress = http.Connection.RemoteIpAddress?.ToString(),
+        CorrelationId = Middleware.CorrelationId.Get(http)
     };
 
     /// <summary>Runs a service call, copies the response headers it asked for, and maps its result.</summary>

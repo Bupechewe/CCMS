@@ -16,7 +16,7 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208003541_AddAccountNotificationPreferences";
+    public override string LastMigrationId => "20261208081630_AddAccountsAndPlatformManagement";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -35,9 +35,16 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
 
                 SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
+                b.Property<int?>("ActorUserId")
+                    .HasColumnType("int");
+
                 b.Property<string>("CorrelationId")
                     .HasMaxLength(64)
                     .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("Details")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
 
                 b.Property<string>("EventType")
                     .IsRequired()
@@ -51,16 +58,97 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("OccurredAt")
                     .HasColumnType("datetime2");
 
+                b.Property<int?>("OrganizationId")
+                    .HasColumnType("int");
+
+                b.Property<string>("Reason")
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
                 b.Property<int?>("UserId")
                     .HasColumnType("int");
 
                 b.HasKey("Id");
 
+                b.HasIndex("ActorUserId");
+
                 b.HasIndex("OccurredAt");
+
+                b.HasIndex("OrganizationId", "OccurredAt");
 
                 b.HasIndex("UserId", "OccurredAt");
 
                 b.ToTable("AccountAuditEvents");
+            });
+
+        modelBuilder.Entity("ComplaintManagement.Domain.Entities.AccountCode", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<string>("CodeHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int>("FailedAttempts")
+                    .HasColumnType("int");
+
+                b.Property<string>("Purpose")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
+                b.Property<DateTime>("SentAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int>("UserId")
+                    .HasColumnType("int");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ExpiresAt");
+
+                b.HasIndex("UserId", "Purpose")
+                    .IsUnique();
+
+                b.ToTable("AccountCodes");
+            });
+
+        modelBuilder.Entity("ComplaintManagement.Domain.Entities.BackupCode", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<string>("CodeHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<DateTime?>("UsedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int>("UserId")
+                    .HasColumnType("int");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UserId", "CodeHash")
+                    .IsUnique();
+
+                b.ToTable("BackupCodes");
             });
 
         modelBuilder.Entity("ComplaintManagement.Domain.Entities.Complaint", b =>
@@ -932,6 +1020,9 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("nvarchar(100)");
 
+                b.Property<DateTime?>("SuspendedAt")
+                    .HasColumnType("datetime2");
+
                 b.Property<string>("Website")
                     .HasMaxLength(500)
                     .HasColumnType("nvarchar(500)");
@@ -1197,6 +1288,59 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("ComplaintManagement.Domain.Entities.RefreshToken", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<DateTime>("FamilyExpiresAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<Guid>("FamilyId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("RevokedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("SessionVersion")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("nvarchar(64)");
+
+                b.Property<DateTime?>("UsedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int>("UserId")
+                    .HasColumnType("int");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ExpiresAt");
+
+                b.HasIndex("FamilyId");
+
+                b.HasIndex("TokenHash")
+                    .IsUnique();
+
+                b.HasIndex("UserId");
+
+                b.ToTable("RefreshTokens");
+            });
+
         modelBuilder.Entity("ComplaintManagement.Domain.Entities.User", b =>
             {
                 var id = b.Property<int>("Id")
@@ -1231,11 +1375,17 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsActive")
                     .HasColumnType("bit");
 
+                b.Property<bool>("IsPlatformAccount")
+                    .HasColumnType("bit");
+
                 b.Property<bool>("LockoutEnabled")
                     .HasColumnType("bit");
 
                 b.Property<DateTimeOffset?>("LockoutEnd")
                     .HasColumnType("datetimeoffset");
+
+                b.Property<bool>("MustChangePassword")
+                    .HasColumnType("bit");
 
                 b.Property<string>("NormalizedEmail")
                     .HasMaxLength(256)
@@ -1258,6 +1408,9 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("SecurityStamp")
                     .HasColumnType("nvarchar(max)");
+
+                b.Property<DateTime?>("SuspendedAt")
+                    .HasColumnType("datetime2");
 
                 b.Property<bool>("TwoFactorEnabled")
                     .HasColumnType("bit");
@@ -1600,8 +1753,36 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
             {
                 b.HasOne("ComplaintManagement.Domain.Entities.User", null)
                     .WithMany()
+                    .HasForeignKey("ActorUserId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("ComplaintManagement.Domain.Entities.Organization", null)
+                    .WithMany()
+                    .HasForeignKey("OrganizationId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("ComplaintManagement.Domain.Entities.User", null)
+                    .WithMany()
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("ComplaintManagement.Domain.Entities.AccountCode", b =>
+            {
+                b.HasOne("ComplaintManagement.Domain.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("ComplaintManagement.Domain.Entities.BackupCode", b =>
+            {
+                b.HasOne("ComplaintManagement.Domain.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("ComplaintManagement.Domain.Entities.Complaint", b =>
@@ -1985,6 +2166,15 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("OrganizationId")
                     .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("ComplaintManagement.Domain.Entities.RefreshToken", b =>
+            {
+                b.HasOne("ComplaintManagement.Domain.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 

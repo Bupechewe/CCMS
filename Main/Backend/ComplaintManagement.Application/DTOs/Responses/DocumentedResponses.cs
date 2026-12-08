@@ -14,9 +14,12 @@ public sealed record DatabaseHealthResponse(string Database);
 // Accounts
 public sealed record AccountSummary(int Id, string FullName, string? Email);
 public sealed record AccountResponse(int Id, string FullName, string? Email, bool EmailConfirmed, bool IsActive,
-    AccountMembership[] Memberships);
+    AccountMembership[] Memberships, SuspendedOrganization[] SuspendedOrganizations, bool IsPlatformAdmin,
+    bool MustChangePassword);
+public sealed record BackupCodesResponse(string[] Codes);
 public sealed record RegisteredResponse(string Message, string Email, bool EmailConfirmed);
-public sealed record SignInResponse(string AccessToken, string TokenType, DateTime ExpiresAt, AccountSummary User);
+public sealed record SignedInAccount(int Id, string FullName, string? Email, bool IsPlatformAdmin, bool MustChangePassword);
+public sealed record SignInResponse(string AccessToken, string TokenType, DateTime ExpiresAt, SignedInAccount User);
 
 // Complaints
 public sealed record ComplaintListItem(int Id, string Subject, string Description, string Status, DateTime SubmittedAt,
@@ -67,7 +70,7 @@ public sealed record TrackedComplaintResponse(string? Reference, string Subject,
 public sealed record GuestComplaintResponse(string? PublicReference, string Subject, DateTime SubmittedAt,
     DateTime? UpdatedAt, string Status);
 public sealed record TimelineEntry(string Kind, string? Status, string? Body, DateTime OccurredAt);
-public sealed record TimelineResponse(string Subject, string Status, DateTime SubmittedAt, string? NextCursor,
+public sealed record TimelineResponse(string Subject, string Status, DateTime SubmittedAt, bool ReadOnly, string? NextCursor,
     TimelineEntry[] Items);
 public sealed record SubmissionOptionsResponse(string Name, string? Description, string? Website,
     string? PublicContactEmail, bool AllowRegisteredSubmissions, bool AllowGuestSubmissions,

@@ -14,6 +14,9 @@ internal static class LiveAccess
         IApplicationDbContext db, LiveConnection connection, CancellationToken ct)
     {
         if (connection.ExpiresAt <= DateTime.UtcNow) return false;
+        if (connection.SessionFamily is { } family &&
+            await db.RefreshTokens.AnyAsync(t => t.FamilyId == family && t.RevokedAt != null, ct))
+            return false;
         var stamp = await db.Users.AsNoTracking()
             .Where(u => u.Id == connection.UserId && u.IsActive && u.EmailConfirmed)
             .Select(u => u.SecurityStamp)

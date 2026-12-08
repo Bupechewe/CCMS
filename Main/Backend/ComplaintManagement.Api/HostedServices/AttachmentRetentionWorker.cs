@@ -1,3 +1,5 @@
+using ComplaintManagement.Application.Security;
+using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Domain.Entities;
 using ComplaintManagement.Infrastructure.Attachments;
@@ -10,10 +12,12 @@ namespace ComplaintManagement.Api.HostedServices;
 public sealed class AttachmentRetentionWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<AttachmentRetentionWorker> logger,
-    IOptions<AttachmentStorageOptions> options) : BackgroundService
+    IOptions<AttachmentStorageOptions> options,
+    JobMonitor? jobs = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        jobs?.Configured(JobMonitor.AttachmentCleanup, options.Value.CleanupInterval() is not null);
         if (options.Value.CleanupInterval() is not { } interval)
         {
             logger.LogWarning("Attachment cleanup is off. Deleted and expired attachment files stay in storage.");
@@ -29,9 +33,14 @@ public sealed class AttachmentRetentionWorker(
                 var run = await PurgeExpiredAsync(stoppingToken);
                 logger.LogInformation("Attachment cleanup finished: {Purged} purged, {Skipped} skipped.",
                     run.Purged, run.Skipped);
+                jobs?.Ran(JobMonitor.AttachmentCleanup, run.Skipped == 0);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            catch (Exception ex) { logger.LogError(ex, "Attachment retention purge failed; it will be retried at the next interval."); }
+            catch (Exception ex)
+            {
+                jobs?.Ran(JobMonitor.AttachmentCleanup, false);
+                logger.LogError(ex, "Attachment retention purge failed; it will be retried at the next interval.");
+            }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
@@ -53,6 +62,8 @@ public sealed class AttachmentRetentionWorker(
                 var queryDb = queryScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
                 var rows = await queryDb.ComplaintAttachments.AsNoTracking()
                     .Where(a => a.DeletedAt != null && a.StorageKey != null && a.PurgedAt == null &&
+                        // Files of a suspended organization are kept until it is restored.
+                        !queryDb.Organizations.Any(o => o.Id == a.OrganizationId && o.SuspendedAt != null) &&
                         (a.DeletedAt <= cutoff || queryDb.Complaints.Any(c =>
                             c.Id == a.ComplaintId && c.OrganizationId == a.OrganizationId && c.AnonymousContentPurgedAt != null)))
                     .OrderBy(a => a.DeletedAt).ThenBy(a => a.Id)
@@ -70,6 +81,8 @@ public sealed class AttachmentRetentionWorker(
                     using var itemScope = scopeFactory.CreateScope();
                     var db = itemScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
                     var storage = itemScope.ServiceProvider.GetRequiredService<IAttachmentStorage>();
+                    // Checked again in case the organization was suspended while this batch was running.
+                    if (await OrganizationSuspension.IsSuspendedAsync(db, item.OrganizationId, ct)) continue;
                     await storage.DeleteAsync(item.StorageKey, ct);
                     var row = await db.ComplaintAttachments.FirstOrDefaultAsync(a => a.Id == item.Id && a.StorageKey == item.StorageKey, ct);
                     if (row is null) continue;

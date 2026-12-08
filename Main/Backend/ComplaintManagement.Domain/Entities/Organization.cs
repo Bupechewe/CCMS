@@ -20,6 +20,9 @@ public class Organization
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>Set while a platform administrator has suspended the organization. It is also inactive then.</summary>
+    public DateTime? SuspendedAt { get; set; }
+
     // Registered submissions are enabled by default to preserve existing tenant behavior.
     public bool AllowRegisteredSubmissions { get; set; } = true;
 

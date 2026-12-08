@@ -90,6 +90,7 @@ public sealed class PublicComplaintTimelineService(IApplicationDbContext db, ICu
         return ServiceResults.Ok(new
         {
             complaint.Subject, Status = status, complaint.SubmittedAt,
+            ReadOnly = await OrganizationSuspension.IsSuspendedAsync(db, complaint.OrganizationId, ct),
             NextCursor = nextCursor,
             Items = page.Select(item => new { item.Kind, item.Status, item.Body, item.OccurredAt })
         });

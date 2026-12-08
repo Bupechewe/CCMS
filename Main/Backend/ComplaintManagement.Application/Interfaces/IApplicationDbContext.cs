@@ -1,4 +1,5 @@
 using ComplaintManagement.Domain.Entities;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -36,6 +37,11 @@ public interface IApplicationDbContext
 
     DbSet<IdempotencyRecord> IdempotencyRecords { get; }
     DbSet<AccountAuditEvent> AccountAuditEvents { get; }
+    DbSet<AccountCode> AccountCodes { get; }
+    DbSet<RefreshToken> RefreshTokens { get; }
+    DbSet<BackupCode> BackupCodes { get; }
+    DbSet<IdentityRole<int>> Roles { get; }
+    DbSet<IdentityUserRole<int>> UserRoles { get; }
 
     DatabaseFacade Database { get; }
     ChangeTracker ChangeTracker { get; }

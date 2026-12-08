@@ -5,6 +5,7 @@ const workspaceRoute = new RegExp('^/(' + [
   'dashboard', 'account', 'my-complaints', 'complaints(?:/\\d+)?', 'work-history', 'analytics',
   'notifications', 'reports', 'organizations/new',
   'settings(?:/(?:profile|priorities|setup|configuration|workflows))?',
+  'admin/(?:accounts(?:/\\d+)?|organizations(?:/\\d+)?|admins|audit|health|account)',
 ].join('|') + ')(?:\\?[^#]*)?$')
 
 const publicRoute =

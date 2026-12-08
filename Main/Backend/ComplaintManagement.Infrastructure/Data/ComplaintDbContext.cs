@@ -83,6 +83,10 @@ public class ComplaintDbContext
 
     public DbSet<AccountAuditEvent> AccountAuditEvents => Set<AccountAuditEvent>();
 
+    public DbSet<AccountCode> AccountCodes => Set<AccountCode>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<BackupCode> BackupCodes => Set<BackupCode>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -107,6 +111,39 @@ public class ComplaintDbContext
             entity.HasIndex(a => new { a.UserId, a.OccurredAt });
             entity.HasIndex(a => a.OccurredAt);
             entity.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.Property(a => a.Reason).HasMaxLength(500);
+            entity.Property(a => a.Details).HasMaxLength(200);
+            entity.HasIndex(a => new { a.OrganizationId, a.OccurredAt });
+            entity.HasOne<User>().WithMany().HasForeignKey(a => a.ActorUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Organization>().WithMany().HasForeignKey(a => a.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AccountCode>(entity =>
+        {
+            entity.Property(c => c.Purpose).HasMaxLength(30).IsRequired();
+            entity.Property(c => c.CodeHash).HasMaxLength(64).IsRequired();
+            // The database allows one outstanding code per account and purpose.
+            entity.HasIndex(c => new { c.UserId, c.Purpose }).IsUnique();
+            entity.HasIndex(c => c.ExpiresAt);
+            entity.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RefreshToken>(entity =>
+        {
+            entity.Property(t => t.TokenHash).HasMaxLength(64).IsRequired();
+            entity.Property(t => t.SessionVersion).HasMaxLength(64).IsRequired();
+            entity.HasIndex(t => t.TokenHash).IsUnique();
+            entity.HasIndex(t => t.FamilyId);
+            entity.HasIndex(t => t.UserId);
+            entity.HasIndex(t => t.ExpiresAt);
+            entity.HasOne<User>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BackupCode>(entity =>
+        {
+            entity.Property(c => c.CodeHash).HasMaxLength(64).IsRequired();
+            entity.HasIndex(c => new { c.UserId, c.CodeHash }).IsUnique();
+            entity.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // BE-12: Organization-scoped SLA configuration.
