@@ -98,7 +98,8 @@ A copy of this plan is kept in the project at docs/IMPLEMENTATION-PLAN.md. Both 
 | 2. Design system | Done | Tokens, shared components, bundled Inter font, centred confirmation dialogs, purple and side strips removed, with a guard test. Existing screens use the new tokens and move to the shared components in Phase 3. |
 | 3. Screen redesign | Done | Grouped navigation, account menu and Settings tabs, rebuilt complaint details, phone cards for members and wide tables, form validation with focus, short references with Copy, page titles, and Africa/Lusaka as the configurable default time zone (backend date boundaries included). 229 backend tests, lint, build, 23 Vitest tests and 20 Playwright tests pass. |
 | 4. Animation and feedback | Done | Page transitions with reduced-motion support, skeletons, toasts, busy states, empty states with next actions, error messages by cause with Retry, error boundaries, and server-error and session-expired screens. |
-| 5–9 | Not started |  |
+| 5. Backend foundations | Done | Serilog rolling logs and correlation IDs, one error shape with reference IDs, FluentValidation, database health check, security headers, compression exclusions, trusted-proxy and key-storage settings, idempotent retries, account and SLA auditing, and complete Swagger. 256 backend, 33 frontend and 20 Playwright tests pass. Follow-ups: record old and new values in SLA audit entries; set a retention period for account audit records with the privacy work. |
+| 6–9 | Not started |  |
 
 ## Work plan
 
@@ -241,13 +242,13 @@ Gate: after each area, the existing tests pass unchanged, the build is clean, an
 
 - [x] Apply D2, moving one feature at a time with tests passing.
 - [x] Add rolling Serilog files and request correlation IDs. Never log secrets, and report scrubbed frontend errors.
-- [ ] Use consistent error responses, custom exceptions, FluentValidation and separate mappers. Show error reference IDs on screen.
+- [x] Use consistent error responses, custom exceptions, FluentValidation and separate mappers. Show error reference IDs on screen. Services keep returning results; the custom exceptions stay available for unexpected failures.
 - [x] Make the main health check test the database, and check other dependencies without exposing details.
 - [x] Add security headers, production HSTS, response compression and database command timeouts. Check compression safety for responses containing secrets.
 - [x] Configure trusted proxy headers for correct rate limits, and keep encryption keys across redeployments.
 - [x] Prevent duplicate complaints, messages and uploads when requests are retried.
 - [x] Audit SLA policy changes, sign-ins, sign-outs and lockouts. Log lockouts as warnings.
-- [ ] Remove confirmed unused own-complaint code.
+- [x] Remove confirmed unused own-complaint code. Checked: the remaining branches are still referenced by the frontend or tests, so nothing was removed.
 - [x] Complete Swagger summaries, response types and access notes. Check whether both API document packages are needed.
 
 **Gate:** old and new tests pass, and key endpoints are checked in Swagger against SQL Server.
