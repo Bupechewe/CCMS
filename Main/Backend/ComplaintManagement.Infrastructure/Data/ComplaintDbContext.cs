@@ -9,10 +9,21 @@ namespace ComplaintManagement.Infrastructure.Data;
 public class ComplaintDbContext
     : IdentityDbContext<User, IdentityRole<int>, int>, IApplicationDbContext, IDataProtectionKeyContext
 {
+    private readonly LiveSignalInterceptor? _liveSignals;
+
     public ComplaintDbContext(
-        DbContextOptions<ComplaintDbContext> options)
+        DbContextOptions<ComplaintDbContext> options,
+        ILiveSignals? liveSignals = null)
         : base(options)
     {
+        if (liveSignals is not null) _liveSignals = new LiveSignalInterceptor(liveSignals);
+    }
+
+    // Added here rather than at registration, so that every way of configuring the context keeps it.
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    {
+        base.OnConfiguring(optionsBuilder);
+        if (_liveSignals is not null) optionsBuilder.AddInterceptors(_liveSignals);
     }
 
     public DbSet<Organization> Organizations => Set<Organization>();
@@ -588,7 +599,10 @@ modelBuilder.Entity<WorkflowDefinition>(entity =>
             {
                 p.OrganizationId,
                 p.UserId
-            }).IsUnique();
+            })
+            // Unfiltered, so that each account also has at most one account-level (null) row.
+            .IsUnique()
+            .HasFilter(null);
 
             entity.HasOne<Organization>()
                 .WithMany()

@@ -108,6 +108,8 @@ public abstract class IntegrationTestBase : IAsyncLifetime
             ["AttachmentStorage:PurgeIntervalHours"] = "0",
             ["AnonymousRetention:IntervalMinutes"] = "0",
             ["Idempotency:CleanupIntervalMinutes"] = "0",
+            // Live connections are rechecked often so the expiry tests do not have to wait.
+            ["LiveUpdates:SessionCheckSeconds"] = "1",
             ["Jwt:SigningKey"] = SigningKey,
             ["Jwt:Issuer"] = Issuer,
             ["Jwt:Audience"] = Audience,
@@ -407,6 +409,9 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         public int SuccessfulSendCount { get; private set; }
         public int FailNextSends { get; set; }
 
+        /// <summary>Every message "sent", in order. No real e-mail leaves a test.</summary>
+        public List<(string Recipient, string Subject, string HtmlBody)> Sent { get; } = [];
+
         public Task SendEmailAsync(
             string recipient,
             string subject,
@@ -423,6 +428,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
             LastRecipient = recipient;
             LastHtmlBody = htmlBody;
             SuccessfulSendCount++;
+            Sent.Add((recipient, subject, htmlBody));
             return Task.CompletedTask;
         }
     }

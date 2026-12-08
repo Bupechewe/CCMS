@@ -6,6 +6,7 @@ using ComplaintManagement.Application.Services.Communication;
 using ComplaintManagement.Application.Services.Complaints;
 using ComplaintManagement.Application.Services.Intake;
 using ComplaintManagement.Application.Services.Memberships;
+using ComplaintManagement.Application.Services.Notifications;
 using ComplaintManagement.Application.Services.OrganizationConfiguration;
 using ComplaintManagement.Application.Services.Reporting;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<IInvitationService, InvitationService>();
         services.AddScoped<IMembershipService, MembershipService>();
         services.AddScoped<IInAppNotificationService, InAppNotificationService>();
+        services.AddScoped<IAccountNotificationService, AccountNotificationService>();
         services.AddScoped<INotificationPreferenceService, NotificationPreferenceService>();
         services.AddScoped<IOrganizationAuditService, OrganizationAuditService>();
         services.AddScoped<IOrganizationDepartmentService, OrganizationDepartmentService>();

@@ -27,8 +27,11 @@ internal static class ApplicationSetup
             .Bind(builder.Configuration.GetSection("Email"))
             .Validate(o => !string.IsNullOrWhiteSpace(o.SmtpHost), "Email SMTP host is required.")
             .Validate(o => o.SmtpPort is > 0 and <= 65535, "Email SMTP port is invalid.")
-            .Validate(o => !string.IsNullOrWhiteSpace(o.SmtpUsername), "Email SMTP username is required.")
-            .Validate(o => !string.IsNullOrWhiteSpace(o.SmtpPassword), "Email SMTP password is required.")
+            .Validate(o => o.HasValidSecurityMode, "Email SecurityMode must be StartTls, SslOnConnect or None.")
+            .Validate(o => !builder.Environment.IsProduction() || !o.IsUnencrypted,
+                "Production email must be encrypted.")
+            .Validate(o => !o.Authenticates || !string.IsNullOrWhiteSpace(o.SmtpUsername), "Email SMTP username is required.")
+            .Validate(o => !o.Authenticates || !string.IsNullOrWhiteSpace(o.SmtpPassword), "Email SMTP password is required.")
             .Validate(o => MailAddress.TryCreate(o.SenderEmail, out var sender) && sender.Address == o.SenderEmail,
                 "Email sender must be a valid email address.")
             .Validate(o => !builder.Environment.IsProduction() || !o.UsesSandboxSmtp,

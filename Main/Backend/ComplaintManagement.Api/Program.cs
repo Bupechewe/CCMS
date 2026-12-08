@@ -12,6 +12,7 @@ builder.AddCcmsRateLimiting();
 builder.AddCcmsProtection();
 builder.AddCcmsHealth();
 builder.AddCcmsControllersAndErrors();
+builder.AddCcmsLiveUpdates();
 builder.AddCcmsApiDocs();
 
 var app = builder.Build();

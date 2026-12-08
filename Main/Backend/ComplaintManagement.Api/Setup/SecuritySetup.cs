@@ -70,7 +70,11 @@ internal static class SecuritySetup
             .AddJwtBearer(options =>
             {
                 options.MapInboundClaims = false;
-                options.Events = new JwtBearerEvents { OnTokenValidated = AccountSession.ValidateAsync };
+                options.Events = new JwtBearerEvents
+                {
+                    OnMessageReceived = LiveUpdatesSetup.ReadHubToken,
+                    OnTokenValidated = AccountSession.ValidateAsync
+                };
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuerSigningKey = true,

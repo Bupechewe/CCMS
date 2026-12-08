@@ -1,6 +1,5 @@
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Domain.Entities;
-using Microsoft.EntityFrameworkCore;
 
 namespace ComplaintManagement.Application.Services.Notifications;
 
@@ -10,6 +9,7 @@ public static class NotificationChannelRouter
     /// Queues enabled notification channels in the caller's
     /// existing database transaction.
     /// Does not save changes or commit.
+    /// Nothing is queued for someone who cannot see the complaint.
     /// </summary>
     public static async Task QueueAsync(
         IApplicationDbContext db,
@@ -30,21 +30,15 @@ public static class NotificationChannelRouter
                 "Notification routing requires valid identifiers and event data.");
         }
 
-        var preference = await db.UserNotificationPreferences
-            .AsNoTracking()
-            .Where(p =>
-                p.OrganizationId == organizationId &&
-                p.UserId == recipientUserId)
-            .Select(p => new
-            {
-                p.EmailEnabled,
-                p.InAppEnabled
-            })
-            .SingleOrDefaultAsync(ct);
+        var audience = await ComplaintVisibility.AudienceAsync(
+            db, organizationId, complaintId, recipientUserId, ct);
 
-        // No saved preference means both channels are enabled.
-        var emailEnabled = preference?.EmailEnabled ?? true;
-        var inAppEnabled = preference?.InAppEnabled ?? true;
+        if (audience == ComplaintAudience.None ||
+            (audience == ComplaintAudience.Complainant && !NotificationEvents.MayReachComplainant(eventType)))
+            return;
+
+        var (emailEnabled, inAppEnabled) = await NotificationPreferences.ReadAsync(
+            db, organizationId, recipientUserId, ct);
 
         var now = DateTime.UtcNow;
 
@@ -64,33 +58,18 @@ public static class NotificationChannelRouter
                 });
         }
 
-        if (!inAppEnabled)
-            return;
-
-        // Prevent creation of new inbox entries for users who
-        // cannot currently access this organization.
-        var eligible = await db.OrganizationMemberships
-            .AsNoTracking()
-            .AnyAsync(m =>
-                m.OrganizationId == organizationId &&
-                m.UserId == recipientUserId &&
-                m.IsActive &&
-                m.Organization.IsActive &&
-                m.User.IsActive &&
-                m.User.EmailConfirmed, ct);
-
-        if (!eligible)
-            return;
-
-        db.InAppNotifications.Add(
-            new InAppNotification
-            {
-                OrganizationId = organizationId,
-                ComplaintId = complaintId,
-                RecipientUserId = recipientUserId,
-                EventType = eventType,
-                DeduplicationKey = deduplicationKey,
-                CreatedAt = now
-            });
+        if (inAppEnabled)
+        {
+            db.InAppNotifications.Add(
+                new InAppNotification
+                {
+                    OrganizationId = organizationId,
+                    ComplaintId = complaintId,
+                    RecipientUserId = recipientUserId,
+                    EventType = eventType,
+                    DeduplicationKey = deduplicationKey,
+                    CreatedAt = now
+                });
+        }
     }
 }

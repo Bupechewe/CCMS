@@ -6,6 +6,7 @@ using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Application.DTOs;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Application.Security;
+using ComplaintManagement.Application.Services.Notifications;
 using ComplaintManagement.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -115,6 +116,14 @@ public sealed class ComplaintCommunicationService(IApplicationDbContext db, IIde
             }
 
             await db.SaveChangesAsync(ct);
+
+            // Internal notes notify nobody.
+            if (type == "PublicReply")
+                await ComplaintNotificationProducer.QueuePublicReplyAsync(db, complaint, message.Id, userId, ct);
+            else if (type == "ComplainantResponse")
+                await ComplaintNotificationProducer.QueueComplainantReplyAsync(db, complaint, message.Id, userId, ct);
+            await db.SaveChangesAsync(ct);
+
             var authorName = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.FullName).SingleAsync(ct);
             var location = $"/api/organizations/{organizationId}/complaints/{complaintId}/messages/{message.Id}";
             var created = message.ToResponse(authorName);
@@ -175,6 +184,8 @@ public sealed class ComplaintCommunicationService(IApplicationDbContext db, IIde
             complaint.UpdatedAt = now;
             if (complaint.IsAnonymous)
                 PublicComplaintAccess.Audit(db, complaint, "AnonymousComplaintResponseCreated");
+            await db.SaveChangesAsync(ct);
+            await ComplaintNotificationProducer.QueueComplainantReplyAsync(db, complaint, message.Id, authorUserId, ct);
             await db.SaveChangesAsync(ct);
             var location = $"/api/public/complaints/{reference}/messages/{message.Id}";
             var created = message.ToResponse(authorName ?? guestName);

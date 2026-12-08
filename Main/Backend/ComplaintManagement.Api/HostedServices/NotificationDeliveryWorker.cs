@@ -1,12 +1,16 @@
+using System.Text.Encodings.Web;
+using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Application.Interfaces;
+using ComplaintManagement.Application.Services.Notifications;
 using ComplaintManagement.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace ComplaintManagement.Api.HostedServices;
 
 public sealed class NotificationDeliveryWorker : BackgroundService
 {
-    private const int MaxAttempts = 5;
+    private const int DefaultMaxAttempts = 5;
 
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(2);
@@ -14,6 +18,10 @@ public sealed class NotificationDeliveryWorker : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IConfiguration _configuration;
     private readonly ILogger<NotificationDeliveryWorker> _logger;
+
+    // "NotificationDelivery:MaxAttempts", kept between 1 and 10 so a bad setting cannot retry for ever.
+    private int MaxAttempts => Math.Clamp(
+        _configuration.GetValue("NotificationDelivery:MaxAttempts", DefaultMaxAttempts), 1, 10);
 
     public NotificationDeliveryWorker(
         IServiceScopeFactory scopeFactory,
@@ -75,6 +83,7 @@ public sealed class NotificationDeliveryWorker : BackgroundService
     private async Task ProcessBatchAsync(CancellationToken ct)
     {
         List<long> ids;
+        var maxAttempts = MaxAttempts;
 
         await using (var scope = _scopeFactory.CreateAsyncScope())
         {
@@ -88,7 +97,7 @@ public sealed class NotificationDeliveryWorker : BackgroundService
                 .Where(n =>
                     n.SentAt == null &&
                     n.FailedAt == null &&
-                    n.AttemptCount < MaxAttempts &&
+                    n.AttemptCount < maxAttempts &&
                     n.NextAttemptAt <= now &&
                     (n.LeaseExpiresAt == null ||
                      n.LeaseExpiresAt <= now))
@@ -135,12 +144,13 @@ public sealed class NotificationDeliveryWorker : BackgroundService
         var token = Guid.NewGuid();
 
         // Atomic claim: competing workers cannot claim the same pending row.
+        var maxAttempts = MaxAttempts;
         var claimed = await db.NotificationOutboxMessages
             .Where(n =>
                 n.Id == id &&
                 n.SentAt == null &&
                 n.FailedAt == null &&
-                n.AttemptCount < MaxAttempts &&
+                n.AttemptCount < maxAttempts &&
                 n.NextAttemptAt <= now &&
                 (n.LeaseExpiresAt == null ||
                  n.LeaseExpiresAt <= now))
@@ -160,7 +170,7 @@ public sealed class NotificationDeliveryWorker : BackgroundService
             .AsNoTracking()
             .SingleAsync(n => n.Id == id && n.LeaseToken == token, ct);
 
-        if (!IsSupportedEvent(message.EventType))
+        if (!NotificationEvents.IsSupported(message.EventType))
         {
             await MarkTerminalAsync(
                 db, id, token, "UnsupportedEvent", ct);
@@ -169,20 +179,16 @@ public sealed class NotificationDeliveryWorker : BackgroundService
 
         // Resolve current recipient eligibility at delivery time.
         // Do not rely on eligibility when the message was originally queued.
-        var recipient = await db.Users
-            .AsNoTracking()
-            .Where(u =>
-                u.Id == message.RecipientUserId &&
-                u.IsActive &&
-                u.EmailConfirmed &&
-                u.Email != null &&
-                db.OrganizationMemberships.Any(m =>
-                    m.UserId == u.Id &&
-                    m.OrganizationId == message.OrganizationId &&
-                    m.IsActive &&
-                    m.Organization.IsActive))
-            .Select(u => u.Email)
-            .SingleOrDefaultAsync(ct);
+        var audience = await ComplaintVisibility.AudienceAsync(
+            db, message.OrganizationId, message.ComplaintId, message.RecipientUserId, ct);
+
+        var recipient = audience == ComplaintAudience.None ||
+            (audience == ComplaintAudience.Complainant && !NotificationEvents.MayReachComplainant(message.EventType))
+            ? null
+            : await db.Users.AsNoTracking()
+                .Where(u => u.Id == message.RecipientUserId)
+                .Select(u => u.Email)
+                .SingleOrDefaultAsync(ct);
 
         if (string.IsNullOrWhiteSpace(recipient))
         {
@@ -193,37 +199,24 @@ public sealed class NotificationDeliveryWorker : BackgroundService
 
         // A user may disable email after the event was queued.
         // Recheck preferences immediately before delivery.
-        var emailPreference = await db.UserNotificationPreferences
-            .AsNoTracking()
-            .Where(p =>
-                p.OrganizationId == message.OrganizationId &&
-                p.UserId == message.RecipientUserId)
-            .Select(p => (bool?)p.EmailEnabled)
-            .SingleOrDefaultAsync(ct);
+        var preference = await NotificationPreferences.ReadAsync(
+            db, message.OrganizationId, message.RecipientUserId, ct);
 
-        if (emailPreference == false)
+        if (!preference.Email)
         {
             await MarkTerminalAsync(
                 db, id, token, "EmailPreferenceDisabled", ct);
             return;
         }
 
-        // No complaint description, internal notes, access token,
-        // guest credentials or personal information in the email.
-        var subject = message.EventType switch
-        {
-            "ComplaintSubmitted" => "New complaint submitted",
-            "ComplaintAssigned" => "Complaint assignment updated",
-            "ComplaintStatusChanged" => "Complaint status updated",
-            "SlaResponseOverdue" => "Complaint response SLA overdue",
-            "SlaResolutionOverdue" => "Complaint resolution SLA overdue",
-            _ => "Complaint notification"
-        };
+        var complaint = await db.Complaints.AsNoTracking()
+            .Where(c => c.Id == message.ComplaintId && c.OrganizationId == message.OrganizationId)
+            .Select(c => new { c.Subject, c.PublicReference })
+            .SingleAsync(ct);
 
-        const string body =
-            "<p>A complaint event requires your attention.</p>" +
-            "<p>Sign in to your organization's complaint management " +
-            "system to view the details.</p>";
+        var emailOptions = scope.ServiceProvider.GetRequiredService<IOptions<EmailOptions>>().Value;
+        var (subject, body) = Compose(
+            emailOptions.VerificationBaseUrl, message, audience, complaint.Subject, complaint.PublicReference);
 
         try
         {
@@ -244,12 +237,16 @@ public sealed class NotificationDeliveryWorker : BackgroundService
         }
         catch (Exception)
         {
+            // Neither the message nor the SMTP exception text is logged: both can hold personal data.
+            _logger.LogWarning(
+                "Notification e-mail {OutboxId} failed on attempt {Attempt} of {MaxAttempts}.",
+                id, message.AttemptCount, maxAttempts);
+
             // Store a fixed error code, never raw SMTP exception messages.
             await MarkDeliveryFailureAsync(
-                db, message, token, ct);
+                db, message, token, maxAttempts, ct);
             return;
         }
-
         var sentAt = DateTime.UtcNow;
 
         await db.NotificationOutboxMessages
@@ -261,13 +258,31 @@ public sealed class NotificationDeliveryWorker : BackgroundService
                 .SetProperty(n => n.LastErrorCode, (string?)null), ct);
     }
 
-    private static bool IsSupportedEvent(string eventType) =>
-        eventType is
-            "ComplaintSubmitted" or
-            "ComplaintAssigned" or
-            "ComplaintStatusChanged" or
-            "SlaResponseOverdue" or
-            "SlaResolutionOverdue";
+    // Only the event, the complaint title, the shortened reference and a link. Never the description,
+    // message text, attachments or any tracking credential. Following the link still requires sign-in.
+    private static (string Subject, string Body) Compose(
+        string baseUrl, NotificationOutboxMessage message, ComplaintAudience audience,
+        string title, string? reference)
+    {
+        var eventName = NotificationEvents.Name(message.EventType, audience);
+        var shortReference = reference is null ? null : NotificationEvents.ShortReference(reference);
+        var root = baseUrl.TrimEnd('/');
+        var link = audience == ComplaintAudience.Staff
+            ? $"{root}/complaints/{message.ComplaintId}?organization={message.OrganizationId}"
+            : reference is null
+                ? $"{root}/my-complaints"
+                : $"{root}/public/complaints/{Uri.EscapeDataString(reference)}/track?mode=registered";
+
+        var encoder = HtmlEncoder.Default;
+        var body =
+            $"<p>{encoder.Encode(eventName)}</p>" +
+            $"<p>Complaint: {encoder.Encode(title)}</p>" +
+            (shortReference is null ? "" : $"<p>Reference: {encoder.Encode(shortReference)}</p>") +
+            $"<p><a href=\"{encoder.Encode(link)}\">Open in the complaint management system</a></p>" +
+            "<p>You can change email notifications on the Notifications page.</p>";
+
+        return (shortReference is null ? eventName : $"{eventName} ({shortReference})", body);
+    }
 
     private static Task<int> MarkTerminalAsync(
         IApplicationDbContext db,
@@ -291,11 +306,12 @@ public sealed class NotificationDeliveryWorker : BackgroundService
         IApplicationDbContext db,
         NotificationOutboxMessage message,
         Guid token,
+        int maxAttempts,
         CancellationToken ct)
     {
         var now = DateTime.UtcNow;
 
-        if (message.AttemptCount >= MaxAttempts)
+        if (message.AttemptCount >= maxAttempts)
         {
             return MarkTerminalAsync(
                 db, message.Id, token, "DeliveryAttemptsExhausted", ct);
