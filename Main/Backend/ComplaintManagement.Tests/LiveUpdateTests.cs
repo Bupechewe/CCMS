@@ -215,6 +215,18 @@ public sealed class LiveUpdateTests(SqlServerFixture sqlServer) : NotificationTe
     }
 
     [Fact]
+    public async Task AskingToDeleteTheAccount_DisconnectsLiveConnectionsAtOnce()
+    {
+        var (userId, _) = await CreateAccountAsync();
+        await using var listener = await ConnectAsync(userId);
+
+        await SendAsync(AuthorizedRequestAs(userId, HttpMethod.Post, "/api/me/deletion"),
+            new { currentPassword = AccountPassword }, HttpStatusCode.OK);
+
+        await listener.Closed.Task.WaitAsync(Patience, Ct);
+    }
+
+    [Fact]
     public async Task ADeactivatedAccount_IsDisconnected()
     {
         await using var listener = await ConnectAsync(_userId);

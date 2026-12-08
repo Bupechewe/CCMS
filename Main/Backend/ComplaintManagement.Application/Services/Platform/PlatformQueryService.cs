@@ -159,7 +159,8 @@ public sealed class PlatformQueryService(IApplicationDbContext db, TimeProvider 
         var admins = await PlatformRoles.AdminUserIds(db).Where(id => ids.Contains(id)).ToListAsync(ct);
         var now = clock.GetUtcNow();
         return users.Select(u => new AdminAccount(u.Id, u.FullName, u.Email,
-            u.SuspendedAt != null ? "Suspended" : !u.IsActive ? "Deactivated" : !u.EmailConfirmed ? "Unverified" : "Active",
+            u.AnonymizedAt != null ? "Deleted" : u.DeletionRequestedAt != null ? "Deletion pending" :
+                u.SuspendedAt != null ? "Suspended" : !u.IsActive ? "Deactivated" : !u.EmailConfirmed ? "Unverified" : "Active",
             u.EmailConfirmed, u.IsPlatformAccount, admins.Contains(u.Id),
             u.LockoutEnd > now ? u.LockoutEnd.Value.UtcDateTime : null,
             Utc(u.CreatedAt), u.SuspendedAt is { } at ? Utc(at) : null)).ToList();

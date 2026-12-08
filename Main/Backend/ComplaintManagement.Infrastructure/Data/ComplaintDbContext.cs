@@ -86,6 +86,9 @@ public class ComplaintDbContext
     public DbSet<AccountCode> AccountCodes => Set<AccountCode>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<BackupCode> BackupCodes => Set<BackupCode>();
+    public DbSet<LegalDocument> LegalDocuments => Set<LegalDocument>();
+    public DbSet<TermsAcceptance> TermsAcceptances => Set<TermsAcceptance>();
+    public DbSet<ChecklistProgress> ChecklistProgress => Set<ChecklistProgress>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -144,6 +147,32 @@ public class ComplaintDbContext
             entity.Property(c => c.CodeHash).HasMaxLength(64).IsRequired();
             entity.HasIndex(c => new { c.UserId, c.CodeHash }).IsUnique();
             entity.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<LegalDocument>(entity =>
+        {
+            entity.Property(d => d.Kind).HasMaxLength(20).IsRequired();
+            entity.Property(d => d.Body).IsRequired();
+            // The database stops two publications from taking the same version number.
+            entity.HasIndex(d => new { d.OrganizationId, d.Kind, d.Version }).IsUnique();
+            entity.HasOne<Organization>().WithMany().HasForeignKey(d => d.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(d => d.ConfirmedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TermsAcceptance>(entity =>
+        {
+            // Unfiltered, so that a platform acceptance (no organization) is also recorded only once.
+            entity.HasIndex(a => new { a.UserId, a.OrganizationId, a.Version }).IsUnique().HasFilter(null);
+            entity.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Organization>().WithMany().HasForeignKey(a => a.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ChecklistProgress>(entity =>
+        {
+            entity.Property(p => p.Role).HasMaxLength(30).IsRequired();
+            entity.Property(p => p.CompletedSteps).HasMaxLength(500).IsRequired();
+            entity.HasIndex(p => new { p.UserId, p.Role }).IsUnique();
+            entity.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // BE-12: Organization-scoped SLA configuration.
@@ -545,6 +574,10 @@ modelBuilder.Entity<WorkflowDefinition>(entity =>
 
             entity.HasIndex(u => u.Email)
                 .IsUnique();
+
+            // The daily deletion job looks for requests that are waiting.
+            entity.HasIndex(u => u.DeletionRequestedAt)
+                .HasFilter("[DeletionRequestedAt] IS NOT NULL AND [AnonymizedAt] IS NULL");
         });
 
         // Organization membership configuration
@@ -709,6 +742,7 @@ modelBuilder.Entity<WorkflowDefinition>(entity =>
         {
             entity.Property(a => a.EventType).HasMaxLength(100).IsRequired();
             entity.Property(a => a.TargetEmail).HasMaxLength(320);
+            entity.Property(a => a.Details).HasMaxLength(1000);
             entity.HasIndex(a => new { a.OrganizationId, a.OccurredAt });
             entity.HasOne<Organization>().WithMany().HasForeignKey(a => a.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<User>().WithMany().HasForeignKey(a => a.ActorUserId).OnDelete(DeleteBehavior.Restrict);
@@ -859,6 +893,9 @@ modelBuilder.Entity<WorkflowDefinition>(entity =>
 
             entity.Property(c => c.GuestEmail)
                 .HasMaxLength(320);
+
+            entity.Property(c => c.TermsVersion)
+                .HasMaxLength(40);
 
             entity.HasOne(c => c.Organization)
                 .WithMany()

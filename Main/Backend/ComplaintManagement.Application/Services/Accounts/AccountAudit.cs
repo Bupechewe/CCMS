@@ -26,6 +26,11 @@ public static class AccountAuditEventTypes
     public const string PlatformAdminCreated = "PlatformAdminCreated";
     public const string PlatformAdminAdded = "PlatformAdminAdded";
     public const string PlatformAdminRemoved = "PlatformAdminRemoved";
+    public const string AccountDeletionRequested = "AccountDeletionRequested";
+    public const string AccountDeletionRefused = "AccountDeletionRefused";
+    public const string AccountDeletionCancelled = "AccountDeletionCancelled";
+    public const string AccountAnonymized = "AccountAnonymized";
+    public const string AccountAnonymizationSkipped = "AccountAnonymizationSkipped";
 }
 
 public interface IAccountAudit

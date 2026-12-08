@@ -49,6 +49,10 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<Security.SecretHasher>();
         services.AddScoped<IAccountSessions, AccountSessions>();
+        services.AddScoped<IAccountDeletionService, AccountDeletionService>();
+        services.AddScoped<Services.Reporting.IReportExportService, Services.Reporting.ReportExportService>();
+        services.AddSingleton<Services.Reporting.IReportWriter, Services.Reporting.CsvReportWriter>();
+        services.AddScoped<Services.Checklists.IChecklistService, Services.Checklists.ChecklistService>();
         services.AddScoped<IAccountCodeService, AccountCodeService>();
         services.AddScoped<ISignInGuard, SignInGuard>();
         services.AddScoped<IPasswordResetService, PasswordResetService>();
@@ -56,6 +60,8 @@ public static class DependencyInjection
         services.AddScoped<IBackupCodeService, BackupCodeService>();
         services.AddScoped<IAccountRecoveryService, AccountRecoveryService>();
         services.AddSingleton<Common.JobMonitor>();
+        services.AddScoped<Services.Legal.ILegalService, Services.Legal.LegalService>();
+        services.AddScoped<Services.Legal.ITermsService, Services.Legal.TermsService>();
         services.AddScoped<Services.Platform.IPlatformQueryService, Services.Platform.PlatformQueryService>();
         services.AddScoped<Services.Platform.IPlatformActionService, Services.Platform.PlatformActionService>();
         return services;

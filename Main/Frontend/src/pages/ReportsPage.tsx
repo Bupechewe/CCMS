@@ -19,7 +19,7 @@ export default function ReportsPage({ mode = 'reports' }: { mode?: 'analytics' |
           {reports ? 'Open analytics' : 'Open reports and export'}
         </Link>
       </DashboardHeader>
-      <OrganizationAnalytics organizationId={activeOrganization.id} organizationName={activeOrganization.name} mode={mode} />
+      <OrganizationAnalytics organizationId={activeOrganization.id} mode={mode} />
     </div>
   )
 }

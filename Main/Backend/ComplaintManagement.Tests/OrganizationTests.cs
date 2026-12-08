@@ -95,7 +95,7 @@ public sealed class OrganizationTests(SqlServerFixture sqlServer) : IntegrationT
             owner, HttpStatusCode.Conflict, new { lifecycleStage = "Closed" });
 
         using var publicSubmission = await Send(HttpMethod.Post, $"/api/public/organizations/{slug}/complaints", owner,
-            HttpStatusCode.Created, new { subject = "Test portal case", description = "Submitted after publication." });
+            HttpStatusCode.Created, new { acceptedTerms = "platform:1", subject = "Test portal case", description = "Submitted after publication." });
         Assert.Equal("Submitted", publicSubmission.RootElement.GetProperty("status").GetString());
 
         var assignmentPath = basePath + $"/complaints/{oldComplaintId}/assignment";

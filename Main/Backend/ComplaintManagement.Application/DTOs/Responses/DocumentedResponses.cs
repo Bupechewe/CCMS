@@ -18,7 +18,8 @@ public sealed record AccountResponse(int Id, string FullName, string? Email, boo
     bool MustChangePassword);
 public sealed record BackupCodesResponse(string[] Codes);
 public sealed record RegisteredResponse(string Message, string Email, bool EmailConfirmed);
-public sealed record SignedInAccount(int Id, string FullName, string? Email, bool IsPlatformAdmin, bool MustChangePassword);
+public sealed record SignedInAccount(int Id, string FullName, string? Email, bool IsPlatformAdmin, bool MustChangePassword,
+    bool TermsAcceptanceRequired);
 public sealed record SignInResponse(string AccessToken, string TokenType, DateTime ExpiresAt, SignedInAccount User);
 
 // Complaints
@@ -74,7 +75,7 @@ public sealed record TimelineResponse(string Subject, string Status, DateTime Su
     TimelineEntry[] Items);
 public sealed record SubmissionOptionsResponse(string Name, string? Description, string? Website,
     string? PublicContactEmail, bool AllowRegisteredSubmissions, bool AllowGuestSubmissions,
-    bool AllowAnonymousSubmissions, int AnonymousRetentionDays);
+    bool AllowAnonymousSubmissions, int AnonymousRetentionDays, string TermsVersion);
 public sealed record PublicChoice(int Id, string Name, string Code, string? Description);
 public sealed record PublicChoicePage(int Page, int PageSize, int TotalCount, PublicChoice[] Items);
 public sealed record InvitationPreviewResponse(string Organization, string Role, DateTime ExpiresAt, bool? MatchesAccount);
@@ -119,7 +120,7 @@ public sealed record WorkflowPublishedResponse(int Id, string Name, string Initi
 public sealed record LifecycleStageChangedResponse(int Id, string Name, string Code, string? PreviousLifecycleStage,
     string? LifecycleStage);
 public sealed record AuditEventItem(long Id, string EventType, int? ActorUserId, int? TargetUserId,
-    int? TargetComplaintId, string? TargetEmail, DateTime OccurredAt);
+    int? TargetComplaintId, string? TargetEmail, DateTime OccurredAt, string? Details);
 public sealed record AuditEventPage(int Page, int PageSize, int TotalCount, AuditEventItem[] Items);
 
 // Notifications

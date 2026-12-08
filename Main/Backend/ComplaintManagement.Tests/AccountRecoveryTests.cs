@@ -38,7 +38,7 @@ public sealed class AccountRecoveryTests(SqlServerFixture sqlServer) : Integrati
         const string resendPath = "/api/auth/resend-verification";
         _emailService.FailNextSends = 1;
         using var registration = await Client.PostAsJsonAsync("/api/auth/register",
-            new { fullName = "Test Recipient", email, password, confirmPassword = password });
+            new { fullName = "Test Recipient", email, acceptedTerms = "platform:1", password, confirmPassword = password });
         Assert.Equal(HttpStatusCode.ServiceUnavailable, registration.StatusCode);
         var registrationError = await registration.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("verification_email_unavailable", registrationError.GetProperty("code").GetString());
@@ -234,7 +234,7 @@ public sealed class AccountRecoveryTests(SqlServerFixture sqlServer) : Integrati
         const string email = "repeat-recipient@example.invalid";
         object Body(string value) => new
         {
-            fullName = "Repeat Recipient", email = value, password, confirmPassword = password
+            fullName = "Repeat Recipient", email = value, acceptedTerms = "platform:1", password, confirmPassword = password
         };
 
         using var first = await Client.PostAsJsonAsync("/api/auth/register", Body(email));
@@ -258,7 +258,7 @@ public sealed class AccountRecoveryTests(SqlServerFixture sqlServer) : Integrati
         const string email = "unverified-signin@example.invalid";
         const string password = "FreshAccess!2026";
         using var registered = await Client.PostAsJsonAsync("/api/auth/register",
-            new { fullName = "Unverified Person", email, password, confirmPassword = password });
+            new { fullName = "Unverified Person", email, acceptedTerms = "platform:1", password, confirmPassword = password });
         Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
 
         using var wrong = await Client.PostAsJsonAsync("/api/auth/login",

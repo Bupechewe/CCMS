@@ -44,7 +44,7 @@ public sealed class AttachmentTests(SqlServerFixture sqlServer) : IntegrationTes
             Assert.Equal(HttpStatusCode.OK, (await Client.SendAsync(settings)).StatusCode);
         }
         using var submitted = await Client.PostAsJsonAsync(portal + "/complaints",
-            new { submissionMode = "anonymous", subject = "Anonymous files", description = "With evidence." });
+            new { acceptedTerms = "platform:1", submissionMode = "anonymous", subject = "Anonymous files", description = "With evidence." });
         Assert.Equal(HttpStatusCode.Created, submitted.StatusCode);
         using var receipt = JsonDocument.Parse(await submitted.Content.ReadAsStringAsync());
         var reference = receipt.RootElement.GetProperty("reference").GetString();
@@ -318,7 +318,7 @@ public sealed class AttachmentTests(SqlServerFixture sqlServer) : IntegrationTes
             Assert.Equal(HttpStatusCode.OK, (await Client.SendAsync(enable)).StatusCode);
         }
         var created = await Client.PostAsJsonAsync($"/api/public/organizations/{_organizationASlug}/complaints", new
-        { subject = "Guest attachment", description = "Supporting evidence.", guestName = "Guest Person", guestEmail = "guest-file@example.com" });
+        { acceptedTerms = "platform:1", subject = "Guest attachment", description = "Supporting evidence.", guestName = "Guest Person", guestEmail = "guest-file@example.com" });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         using var doc = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
         var reference = doc.RootElement.GetProperty("reference").GetString()!;

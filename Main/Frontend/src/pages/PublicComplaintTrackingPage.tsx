@@ -6,6 +6,7 @@ import { useAuth } from '../stores/auth/useAuth'
 import { getPublicTimeline, revokeComplaintCredential, sendPublicMessage, type PublicComplaintTimeline } from '../api/public-complaints'
 import { clearSubmission, readSubmission } from '../api/submission-receipt'
 import ComplaintAttachments from '../components/ComplaintAttachments'
+import { LegalLinks } from '../components/LegalLinks'
 import { DashboardHeader, WorkspacePanel } from '../components/WorkspacePanels'
 import { formatWorkspaceDate } from '../components/workspaceDate'
 import { Message, useConfirm } from '../components/ui'
@@ -224,6 +225,7 @@ function ComplaintTracking({ reference, registered, anonymous, signedIn }: {
           </button>}
         </>}
       </div>
+      <LegalLinks className="mt-8" />
     </main>
   )
 }

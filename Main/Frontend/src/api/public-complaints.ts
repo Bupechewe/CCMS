@@ -24,6 +24,7 @@ export interface PublicSubmissionOptions {
   allowGuestSubmissions: boolean
   allowAnonymousSubmissions: boolean
   anonymousRetentionDays: number
+  termsVersion: string
 }
 
 export type SubmissionMode = 'registered' | 'guest' | 'anonymous'
@@ -35,6 +36,7 @@ export interface SubmitPublicComplaintRequest {
   departmentId: number | null
   guestName?: string
   guestEmail?: string
+  acceptedTerms: string
 }
 
 export interface PublicSubmissionResult {

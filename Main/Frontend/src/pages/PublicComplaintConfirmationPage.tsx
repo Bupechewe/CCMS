@@ -3,6 +3,7 @@ import { usePageTitle } from '../components/ui/usePageTitle'
 import { ReferenceCode } from '../components/ui/ReferenceCode'
 import { Link, useParams } from 'react-router'
 import { readSubmission } from '../api/submission-receipt'
+import { LegalLinks } from '../components/LegalLinks'
 
 export default function PublicComplaintConfirmationPage() {
   usePageTitle('Complaint received')
@@ -24,7 +25,7 @@ export default function PublicComplaintConfirmationPage() {
   const guestToken = result.guestAccessToken
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
+    <main className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 py-12">
       <section className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-8">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700"><CircleCheck size={28} aria-hidden="true" /></div>
         <h1 className="mt-5 text-2xl font-bold text-slate-900">Complaint submitted</h1>
@@ -47,6 +48,7 @@ export default function PublicComplaintConfirmationPage() {
           Track complaint <ArrowRight size={17} aria-hidden="true" />
         </Link>
       </section>
+      <LegalLinks className="mt-6" />
     </main>
   )
 }

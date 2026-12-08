@@ -288,12 +288,12 @@ Gate: after each area, the existing tests pass unchanged, the build is clean, an
 
 ### Phase 8: Release features
 
-- [ ] Add privacy and terms pages. The organization confirms their wording. State that data may be kept longer during a suspension.
-- [ ] Record terms acceptance and version, and ask again after a change.
-- [ ] Add account deletion as approved. Role holders transfer duties first, and the last platform administrator cannot be removed.
-- [ ] Account deletion must refuse to remove the last active platform administrator. Decide how long account audit records are kept, and add the cleanup setting (for example AccountAudit:RetentionDays).
-- [ ] Add a short, replayable first-use checklist for each role, saved on the server.
-- [ ] Confirm QuestPDF eligibility, then add PDF exports with QuestPDF and Excel exports with ClosedXML. Check the licences of the package versions installed. Check permissions, audit every export including CSV, and keep spreadsheet formula protection.
+- [x] Add privacy and terms pages. The organization confirms their wording. State that data may be kept longer during a suspension.
+- [x] Record terms acceptance and version, and ask again after a change.
+- [x] Add account deletion as approved. Role holders transfer duties first, and the last platform administrator cannot be removed.
+- [x] Account deletion must refuse to remove the last active platform administrator. Decide how long account audit records are kept, and add the cleanup setting (for example AccountAudit:RetentionDays).
+- [x] Add a short, replayable first-use checklist for each role, saved on the server.
+- [x] Confirm QuestPDF eligibility, then add PDF exports with QuestPDF and Excel exports with ClosedXML. Check the licences of the package versions installed. Check permissions, audit every export including CSV, and keep spreadsheet formula protection.
 
 **Gate:** each feature is tested by every affected role.
 

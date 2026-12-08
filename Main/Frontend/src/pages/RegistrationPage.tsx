@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { usePageTitle } from '../components/ui/usePageTitle'
 import axios from 'axios'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, ClipboardList, LockKeyhole, Mail, UserRound } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { Link, Navigate, useLocation } from 'react-router'
@@ -12,6 +13,10 @@ import { useAuth } from '../stores/auth/useAuth'
 import { entryDestination, getPendingInvitation, rememberRegistrationDestination } from '../features/auth/entry-continuation'
 import { PublicHomeLink } from './PublicEntryPages'
 import { register as registerAccount, type RegisterResponse } from '../api/auth'
+import { getLegalDocument } from '../api/legal'
+import { LegalLinks } from '../components/LegalLinks'
+import { TermsCheckbox } from '../components/TermsCheckbox'
+import { ErrorReference } from '../components/ui/ErrorReference'
 
 const registrationSchema = z
   .object({
@@ -19,6 +24,7 @@ const registrationSchema = z
     email: z.email('Enter a valid email address.').max(320, 'Use no more than 320 characters.'),
     password: passwordSchema,
     confirmPassword: z.string().min(1, 'Confirm your password.'),
+    acceptTerms: z.boolean().refine((value) => value, 'Accept the terms to create an account.'),
   })
   .refine((values) => values.password === values.confirmPassword, {
     message: 'Passwords do not match.',
@@ -56,16 +62,21 @@ export default function RegistrationPage() {
   const [registration, setRegistration] = useState<RegisterResponse | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
 
+  const terms = useQuery({ queryKey: ['legal', 'terms', ''], queryFn: () => getLegalDocument('terms') })
+
   const {
     register,
     handleSubmit,
+    setError,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<RegistrationFormValues>({
     resolver: zodResolver(registrationSchema),
-    defaultValues: { fullName: '', email: '', password: '', confirmPassword: '' },
+    defaultValues: { fullName: '', email: '', password: '', confirmPassword: '', acceptTerms: false },
   })
 
   async function onSubmit(values: RegistrationFormValues) {
+    if (!terms.data) return
     setServerError(null)
     rememberRegistrationDestination(returnTo)
 
@@ -75,11 +86,19 @@ export default function RegistrationPage() {
         email: values.email.trim(),
         password: values.password,
         confirmPassword: values.confirmPassword,
+        acceptedTerms: terms.data.versionKey,
         continueTo: returnTo,
         invitationToken: invitationToken || undefined,
       })
       setRegistration(response)
     } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.data?.errors?.acceptedTerms) {
+        // The terms changed while the form was open, so they have to be read and agreed again.
+        setValue('acceptTerms', false)
+        setError('acceptTerms', { message: 'The terms have changed. Read them and tick the box again.' })
+        void terms.refetch()
+        return
+      }
       setServerError(getRegistrationError(error))
     }
   }
@@ -149,9 +168,16 @@ export default function RegistrationPage() {
                   </div>
                 </Field>
 
+                <TermsCheckbox id="registration-terms" error={errors.acceptTerms?.message} {...register('acceptTerms')} />
+                {terms.isError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                  The current terms could not be loaded, so an account cannot be created yet.
+                  <ErrorReference error={terms.error} />
+                  <button type="button" className="workspace-secondary mt-2" onClick={() => void terms.refetch()}>Try again</button>
+                </div>}
+
                 {serverError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{serverError}</div>}
 
-                <button type="submit" disabled={isSubmitting} className="primary-button w-full">
+                <button type="submit" disabled={isSubmitting || !terms.data} className="primary-button w-full">
                   {isSubmitting ? 'Creating account...' : 'Create account'}
                   {!isSubmitting && <ArrowRight size={18} aria-hidden="true" />}
                 </button>
@@ -166,6 +192,7 @@ export default function RegistrationPage() {
             </>
           )}
         </section>
+        <LegalLinks className="mt-6" />
       </div>
     </main>
   )

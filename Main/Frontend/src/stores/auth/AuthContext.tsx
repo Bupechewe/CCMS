@@ -79,6 +79,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [apply, signOut],
   )
 
+  const updateUser = useCallback((patch: Partial<AuthenticatedUser>) => {
+    setSession((current) => current && { ...current, user: { ...current.user, ...patch } })
+  }, [])
+
+  // A session can come to owe an acceptance, for example on joining an organization with its own terms.
+  useEffect(() => {
+    const interceptor = apiClient.interceptors.response.use(undefined, (error) => {
+      if (error.response?.status === 403 && error.response.data?.code === 'terms_acceptance_required')
+        updateUser({ termsAcceptanceRequired: true })
+      return Promise.reject(error)
+    })
+    return () => apiClient.interceptors.response.eject(interceptor)
+  }, [updateUser])
+
   /** Resolves true with a fresh token, false when the session is over, and throws when it could not tell. */
   const renew = useCallback(async () => {
     const started = generation.current
@@ -167,6 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated: session !== null,
         signIn,
         signOut,
+        updateUser,
       }}
     >
       {restore === 'ready' ? children : <SessionGate unreachable={restore === 'unreachable'} onRetry={restoreSession} />}

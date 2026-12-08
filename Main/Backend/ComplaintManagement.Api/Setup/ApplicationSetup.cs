@@ -53,6 +53,16 @@ internal static class ApplicationSetup
                 "Sessions:AbsoluteDays must be at least Sessions:RefreshTokenDays and at most 365.")
             .ValidateOnStart();
         builder.Services.AddHostedService<AccountCleanupWorker>();
+        builder.Services.AddOptions<AccountDeletionOptions>().BindConfiguration("AccountDeletion")
+            .Validate(o => o.GraceDays >= 0 && o.IntervalHours is >= 0 and <= 168,
+                "AccountDeletion needs GraceDays of 0 or more and IntervalHours between 0 and 168.")
+            .ValidateOnStart();
+        builder.Services.AddHostedService<AccountDeletionWorker>();
+        builder.Services.AddOptions<AccountAuditOptions>().BindConfiguration("AccountAudit")
+            .Validate(o => o.RetentionDays >= 0 && o.CleanupIntervalHours is >= 0 and <= 168,
+                "AccountAudit needs RetentionDays of 0 or more and CleanupIntervalHours between 0 and 168.")
+            .ValidateOnStart();
+        builder.Services.AddHostedService<AccountAuditRetentionWorker>();
         builder.Services.AddOptions<PlatformAdminOptions>().BindConfiguration("PlatformAdmin");
         builder.Services.AddHostedService<PlatformAdminStartup>();
     }

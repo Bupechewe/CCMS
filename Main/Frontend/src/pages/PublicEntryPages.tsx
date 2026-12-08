@@ -3,6 +3,7 @@ import { usePageTitle } from '../components/ui/usePageTitle'
 import { ArrowRight, Building2, ClipboardList, KeyRound, MailPlus, MessageSquareText } from 'lucide-react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { useAuth } from '../stores/auth/useAuth'
+import { LegalLinks } from '../components/LegalLinks'
 
 export function PublicHomeLink() {
   return <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold text-link">
@@ -49,6 +50,7 @@ export function PublicLandingPage() {
         <h2 id="public-privacy" className="font-semibold text-slate-900">Privacy and tracking</h2>
         <p className="mt-2 max-w-3xl">Each organization’s portal explains its submission options and what information it collects. Keep your tracking credential private. For help locating a portal, ask the organization for its link.</p>
       </section>
+      <LegalLinks className="mt-8" />
     </main>
   </div>
 }
@@ -67,6 +69,7 @@ export function CreateOrganizationEntryPage() {
       <Link className="primary-button" to="/register" state={state}>Create an account</Link>
       <Link className="workspace-secondary" to="/login" state={state}>Sign in</Link>
     </div>
+    <LegalLinks className="mt-8" />
   </main>
 }
 
@@ -109,5 +112,6 @@ export function ComplaintPortalEntryPage() {
       <button className="primary-button">Open complaint portal</button>
     </form>
     <Link className="workspace-link mt-5" to="/track">Track an existing complaint</Link>
+    <LegalLinks className="mt-8" />
   </main>
 }

@@ -95,7 +95,7 @@ function StaffDashboard({ organization, role }: {
           </>
         )}
       {!overview && <WorkspaceActivity organizationId={organization.id} handler={handler} />}
-      {!handler && <OrganizationAnalytics organizationId={organization.id} organizationName={organization.name} mode={role} />}
+      {!handler && <OrganizationAnalytics organizationId={organization.id} mode={role} />}
     </div>
   )
 }

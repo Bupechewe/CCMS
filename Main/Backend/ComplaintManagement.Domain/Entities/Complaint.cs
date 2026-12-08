@@ -58,6 +58,12 @@ public class Complaint
 
     public string? GuestEmail { get; set; }
 
+    /// <summary>The terms the person accepted on the public form, and when. Null for complaints made
+    /// elsewhere or before terms were recorded.</summary>
+    public string? TermsVersion { get; set; }
+
+    public DateTime? TermsAcceptedAt { get; set; }
+
     public DateTime SubmittedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime? UpdatedAt { get; set; }

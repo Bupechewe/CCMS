@@ -13,6 +13,8 @@ public sealed class JobMonitor(TimeProvider clock)
     public const string DeadlineAlerts = "Deadline alerts";
     public const string RetryRecordCleanup = "Retry record cleanup";
     public const string AccountCleanup = "Account cleanup";
+    public const string AccountDeletion = "Account deletion";
+    public const string AccountAuditRetention = "Account audit retention";
 
     private readonly ConcurrentDictionary<string, JobStatus> _jobs = new();
 

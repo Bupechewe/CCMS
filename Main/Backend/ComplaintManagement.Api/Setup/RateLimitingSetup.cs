@@ -34,6 +34,8 @@ internal static class RateLimitingSetup
             AddPerUserPolicy(options, "queue-search", AccountSecurityRules.SearchPerUser,
                 context => !string.IsNullOrWhiteSpace(context.Request.Query["search"]));
             AddPerUserPolicy(options, "admin-email", AccountSecurityRules.AdminEmailsPerAdmin, _ => true);
+            // Building a file costs more than reading the figures on screen.
+            AddPerUserPolicy(options, "export", AccountSecurityRules.ExportsPerUser, _ => true);
         });
 
     private static void AddPerAddressPolicy(RateLimiterOptions options, string name, int permitsPerMinute) =>

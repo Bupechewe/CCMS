@@ -5,6 +5,8 @@ import axios from 'axios'
 import { getAccountContext, updateProfile } from '../api/auth'
 import { PasswordForm } from '../components/PasswordForm'
 import { BackupCodesPanel } from '../components/BackupCodesPanel'
+import { DeleteAccountPanel } from '../components/DeleteAccountPanel'
+import { ChecklistSettingsPanel } from '../components/FirstUseChecklist'
 import { DashboardHeader, WorkspacePanel } from '../components/WorkspacePanels'
 
 function accountError(error: unknown, fallback: string) {
@@ -38,7 +40,7 @@ export default function AccountPage() {
   }
 
   return <div className="workspace">
-    <DashboardHeader title="Account" description="Manage your profile, password and backup codes." />
+    <DashboardHeader title="Account" description="Manage your profile, password, backup codes and account." />
     {profile.isPending && <Skeleton label="Loading your profile…" rows={3} />}
     {profile.isError && <p role="alert">Unable to load your profile.</p>}
     {message && <p role="status">{message}</p>}
@@ -57,5 +59,7 @@ export default function AccountPage() {
       <PasswordForm />
     </WorkspacePanel>
     <BackupCodesPanel />
+    <ChecklistSettingsPanel />
+    <DeleteAccountPanel />
   </div>
 }

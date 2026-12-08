@@ -7,6 +7,7 @@ const user = { id: 24, email: 'new-user@example.invalid', fullName: 'New User' }
 const login = () => ({ user, accessToken: 'entry-session', tokenType: 'Bearer', expiresAt: new Date(Date.now() + 600_000).toISOString() })
 const workspace = { total: 0, open: 0, resolved: 0, closed: 0, focus: [], recent: [], asOf: '2026-11-24T10:00:00Z' }
 const api = /^https?:\/\/[^/]+\/api\//
+const terms = { kind: 'terms', versionKey: 'platform:1', version: 1, body: 'Terms.', isDraft: true, confirmedOn: null, suspensionNotice: '' }
 
 async function signIn(page: Page) {
   await page.getByLabel('Email address').fill(user.email)
@@ -19,6 +20,7 @@ async function register(page: Page) {
   await page.getByLabel('Email address').fill(user.email)
   await page.getByLabel('Password', { exact: true }).fill('SecurePass!2026')
   await page.getByLabel('Confirm password').fill('SecurePass!2026')
+  await page.getByRole('checkbox', { name: /I agree to the terms/ }).check()
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible()
 }
@@ -56,8 +58,9 @@ test('an organization creator resumes after verification and can finish setup af
   await page.route(api, async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
+    if (path === '/api/public/legal/terms') return route.fulfill({ json: terms })
     if (path === '/api/auth/register') {
-      expect(request.postDataJSON()).toMatchObject({ email: user.email, continueTo: '/organizations/new' })
+      expect(request.postDataJSON()).toMatchObject({ email: user.email, continueTo: '/organizations/new', acceptedTerms: 'platform:1' })
       expect(created).toBe(false)
       return route.fulfill({ status: 201, json: { email: user.email, message: 'Check your email.', emailConfirmed: false } })
     }
@@ -126,6 +129,7 @@ test('an invitation carries a new account through email verification and opens t
         matchesAccount: request.headers().authorization ? true : null,
       } })
     }
+    if (path === '/api/public/legal/terms') return route.fulfill({ json: terms })
     if (path === '/api/auth/register') {
       expect(request.postDataJSON()).toMatchObject({ invitationToken: token, email: user.email })
       return route.fulfill({ status: 201, json: { email: user.email, message: 'Check your email.', emailConfirmed: false } })

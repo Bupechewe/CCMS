@@ -50,7 +50,7 @@ public sealed class CommunicationAndActivityTests(SqlServerFixture sqlServer) : 
             ? AuthorizedRequestAs(submitterId, HttpMethod.Post, submissionPath)
             : new HttpRequestMessage(HttpMethod.Post, submissionPath),
             HttpStatusCode.Created,
-            new { subject = "Follow-up case", description = "Evidence for an issue.", guestName = "Test guest", guestEmail = "guest@example.invalid" });
+            new { acceptedTerms = "platform:1", subject = "Follow-up case", description = "Evidence for an issue.", guestName = "Test guest", guestEmail = "guest@example.invalid" });
         var reference = submission.RootElement.GetProperty("reference").GetString();
         var guestToken = submission.RootElement.GetProperty("guestAccessToken").GetString();
         var publicPath = $"/api/public/complaints/{reference}";
@@ -214,7 +214,7 @@ public sealed class CommunicationAndActivityTests(SqlServerFixture sqlServer) : 
             Assert.Equal(HttpStatusCode.OK, (await Client.SendAsync(enable)).StatusCode);
         }
         var created = await Client.PostAsJsonAsync($"/api/public/organizations/{_organizationASlug}/complaints", new
-        { subject = "Guest communication", description = "Please investigate.", guestName = "Guest Person", guestEmail = "guest-message@example.com" });
+        { acceptedTerms = "platform:1", subject = "Guest communication", description = "Please investigate.", guestName = "Guest Person", guestEmail = "guest-message@example.com" });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         using var document = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
         var reference = document.RootElement.GetProperty("reference").GetString()!;

@@ -93,7 +93,8 @@ public sealed class OrganizationAuditService(IApplicationDbContext db) : IOrgani
                 e.TargetUserId,
                 e.TargetComplaintId,
                 e.TargetEmail,
-                e.OccurredAt
+                e.OccurredAt,
+                e.Details
             })
             .ToListAsync(ct);
 

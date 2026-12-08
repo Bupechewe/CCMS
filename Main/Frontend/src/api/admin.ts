@@ -8,7 +8,7 @@ export interface AdminAccount {
   id: number
   fullName: string
   email: string | null
-  status: 'Active' | 'Suspended' | 'Deactivated' | 'Unverified'
+  status: 'Active' | 'Suspended' | 'Deactivated' | 'Unverified' | 'Deletion pending' | 'Deleted'
   emailConfirmed: boolean
   isPlatformAccount: boolean
   isPlatformAdmin: boolean

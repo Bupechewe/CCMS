@@ -34,6 +34,8 @@ import { useConfirmedSignOut } from '../features/auth/useConfirmedSignOut'
 import { useActiveOrganization } from '../stores/organizations/useActiveOrganization'
 import { canAdminister, getWorkspaceRole, workspaceRoleLabel } from '../stores/organizations/workspaceRoles'
 import { acceptsOrganizationParameter } from '../stores/organizations/organization-parameter'
+import { LegalLinks } from '../components/LegalLinks'
+import { FirstUseChecklist } from '../components/FirstUseChecklist'
 import { ComplaintPortalEntryPage, CreateOrganizationEntryPage, PublicLandingPage } from '../pages/PublicEntryPages'
 import '../styles/App.css'
 
@@ -65,6 +67,9 @@ const CreateOrganizationPage = lazy(() => import('../pages/CreateOrganizationPag
 const OrganizationSetupPage = lazy(() => import('../pages/OrganizationSetupPage'))
 const WorkflowConfigurationPage = lazy(() => import('../pages/WorkflowConfigurationPage'))
 const ReportsPage = lazy(() => import('../pages/ReportsPage'))
+const LegalPage = lazy(() => import('../pages/LegalPage'))
+const OrganizationLegalPage = lazy(() => import('../pages/OrganizationLegalPage'))
+const TermsGate = lazy(() => import('../features/legal/TermsGate'))
 
 function AppShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -156,6 +161,7 @@ function AppShell() {
     { to: '/settings/priorities', label: 'Priorities' },
     { to: '/settings/configuration', label: 'Configuration' },
     { to: '/settings/workflows', label: 'Workflows' },
+    { to: '/settings/legal', label: 'Legal text' },
   ]
   const onSettingsPage = administer && settingsTabs.some((tab) => tab.to === pathname)
   useLiveQueue(permits('ViewOrganizationComplaints', canAdminister(role) || role === 'member') ? activeOrganization?.id : undefined)
@@ -344,6 +350,8 @@ function AppShell() {
                       </li>)}
                     </ul>
                   </section> : (
+              <>
+              {pathname === '/dashboard' && <FirstUseChecklist />}
               <Routes key={`${activeOrganization?.id ?? 'personal'}:${role}`}>
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/organizations/new" element={<CreateOrganizationPage />} />
@@ -361,16 +369,21 @@ function AppShell() {
                 <Route path="/settings/setup" element={organizationRoute(administer, <OrganizationSetupPage />)} />
                 <Route path="/settings/configuration" element={organizationRoute(administer, <OrganizationConfigurationPage />)} />
                 <Route path="/settings/workflows" element={organizationRoute(administer, <WorkflowConfigurationPage />)} />
+                <Route path="/settings/legal" element={organizationRoute(administer, <OrganizationLegalPage />)} />
                 <Route path="/admin/*" element={<ErrorPage kind="access-denied" />} />
                 <Route path="/access-denied" element={<ErrorPage kind="access-denied" />} />
                 <Route path="/not-found" element={<ErrorPage kind="not-found" />} />
                 <Route path="*" element={<ErrorPage kind="not-found" />} />
               </Routes>
+              </>
             )}
             </div>
           </Suspense>
           </ErrorBoundary>
         </main>
+        <footer className="px-4 pb-6 sm:px-7">
+          <LegalLinks slug={activeOrganization?.slug} />
+        </footer>
       </div>
     </div>
   )
@@ -380,6 +393,7 @@ function AppShell() {
 function SignedInArea() {
   const { user } = useAuth()
   if (user?.mustChangePassword) return <Suspense fallback={null}><ForcedPasswordPage /></Suspense>
+  if (user?.termsAcceptanceRequired) return <Suspense fallback={null}><TermsGate /></Suspense>
   if (user?.isPlatformAdmin) {
     return <Suspense fallback={<div className="p-6"><Skeleton label="Loading page..." rows={5} /></div>}><AdminShell /></Suspense>
   }
@@ -415,6 +429,11 @@ function App() {
             <Route path="/recover" element={<RecoverAccountPage />} />
             <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
             <Route path="/public/organizations/:slug" element={<PublicComplaintPortalPage />} />
+            {(['privacy', 'terms'] as const).flatMap((kind) =>
+              [`/legal/${kind}`, `/public/organizations/:slug/${kind}`].map((path) => (
+                <Route key={path} path={path}
+                  element={<Suspense fallback={<p role="status">Loading…</p>}><LegalPage key={kind} kind={kind} /></Suspense>} />
+              )))}
             <Route path="/public/complaints/:reference/confirmation" element={<PublicComplaintConfirmationPage />} />
             <Route path="/public/complaints/:reference/track" element={<PublicComplaintTrackingPage />} />
             <Route

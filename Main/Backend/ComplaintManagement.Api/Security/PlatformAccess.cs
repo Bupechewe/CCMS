@@ -1,4 +1,6 @@
 using ComplaintManagement.Api.Errors;
+using ComplaintManagement.Application.Services.Legal;
+using Microsoft.AspNetCore.Authorization;
 using ComplaintManagement.Application.Security;
 
 namespace ComplaintManagement.Api.Security;
@@ -23,7 +25,7 @@ internal static class PlatformAccess
     public const string Claim = "platform_admin";
 }
 
-/// <summary>Applies the two account restrictions. Runs after authentication, once routing has chosen an endpoint.</summary>
+/// <summary>Applies the account restrictions. Runs after authentication, once routing has chosen an endpoint.</summary>
 internal static class AccountRestrictions
 {
     internal static async Task InvokeAsync(HttpContext http, RequestDelegate next)
@@ -42,6 +44,20 @@ internal static class AccountRestrictions
             if (user.MustChangePassword && endpoint.Metadata.GetMetadata<AllowBeforePasswordChangeAttribute>() is null)
             {
                 await new ApiError(403, "password_change_required", "Change your password before continuing.")
+                    .ExecuteAsync(http);
+                return;
+            }
+
+            // Endpoints open to everyone stay open; the rest of the application waits for the acceptance.
+            // A token without a sign-in time cannot be placed before or after a publication.
+            if (endpoint.Metadata.GetMetadata<IAuthorizeData>() is not null &&
+                endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null &&
+                endpoint.Metadata.GetMetadata<AllowBeforeTermsAcceptanceAttribute>() is null &&
+                TermsRequirement.SignedInAt(http.User) is { } signedInAt &&
+                (await http.RequestServices.GetRequiredService<ITermsService>()
+                    .PendingAsync(user.Id, signedInAt, http.RequestAborted)).Length > 0)
+            {
+                await new ApiError(403, "terms_acceptance_required", "Accept the current terms before continuing.")
                     .ExecuteAsync(http);
                 return;
             }

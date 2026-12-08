@@ -35,7 +35,7 @@ public sealed class AccountSecurityTests(SqlServerFixture sqlServer) : Integrati
         using var response = await Client.PostAsJsonAsync("/api/auth/register", new
         {
             fullName = "Policy Person", email = $"policy-{Guid.NewGuid():N}@example.invalid",
-            password, confirmPassword = password
+            acceptedTerms = "platform:1", password, confirmPassword = password
         });
         Assert.Equal(expected, response.StatusCode);
     }

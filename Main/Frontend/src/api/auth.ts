@@ -11,6 +11,7 @@ export interface AuthenticatedUser {
   email: string
   isPlatformAdmin?: boolean
   mustChangePassword?: boolean
+  termsAcceptanceRequired?: boolean
 }
 
 export interface LoginResponse {
@@ -25,6 +26,8 @@ export interface RegisterRequest {
   email: string
   password: string
   confirmPassword: string
+  /** The version of the terms that was on screen when the box was ticked. */
+  acceptedTerms: string
   continueTo?: string
   invitationToken?: string
 }

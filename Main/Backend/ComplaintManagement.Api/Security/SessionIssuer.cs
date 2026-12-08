@@ -3,6 +3,8 @@ using System.Security.Claims;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Application.Security;
 using ComplaintManagement.Application.Services.Accounts;
+using ComplaintManagement.Application.Services.Legal;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ComplaintManagement.Api.Security;
@@ -19,6 +21,10 @@ internal static class SessionIssuer
         var user = session.User;
         var now = DateTime.UtcNow;
         var expires = now.Add(AccessTokenLifetime);
+        var db = services.GetRequiredService<IApplicationDbContext>();
+        // The first token of the family was issued at sign-in; renewing does not move it.
+        var signedInAt = await db.RefreshTokens.Where(t => t.FamilyId == session.FamilyId)
+            .MinAsync(t => t.CreatedAt, http.RequestAborted);
         var token = new JwtSecurityToken(
             issuer: configuration["Jwt:Issuer"],
             audience: configuration["Jwt:Audience"],
@@ -29,7 +35,8 @@ internal static class SessionIssuer
                 new Claim(JwtRegisteredClaimNames.Name, user.FullName),
                 new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
                 new Claim(AccountSession.VersionClaim, SessionVersion.From(user.SecurityStamp!)),
-                new Claim(AccountSession.FamilyClaim, session.FamilyId.ToString("N"))
+                new Claim(AccountSession.FamilyClaim, session.FamilyId.ToString("N")),
+                TermsRequirement.ToClaim(signedInAt)
             ],
             notBefore: now,
             expires: expires,
@@ -37,15 +44,20 @@ internal static class SessionIssuer
                 new SymmetricSecurityKey(Convert.FromBase64String(configuration["Jwt:SigningKey"]!)),
                 SecurityAlgorithms.HmacSha256));
 
-        var isPlatformAdmin = await PlatformRoles.IsAdminAsync(
-            services.GetRequiredService<IApplicationDbContext>(), user.Id, http.RequestAborted);
+        var isPlatformAdmin = await PlatformRoles.IsAdminAsync(db, user.Id, http.RequestAborted);
+        var pendingTerms = await services.GetRequiredService<ITermsService>()
+            .PendingAsync(user.Id, signedInAt, http.RequestAborted);
         SessionCookie.Set(http, session.Token, session.ExpiresAt);
         return Results.Ok(new
         {
             accessToken = new JwtSecurityTokenHandler().WriteToken(token),
             tokenType = "Bearer",
             expiresAt = expires,
-            user = new { user.Id, user.FullName, user.Email, isPlatformAdmin, user.MustChangePassword }
+            user = new
+            {
+                user.Id, user.FullName, user.Email, isPlatformAdmin, user.MustChangePassword,
+                termsAcceptanceRequired = pendingTerms.Length > 0
+            }
         });
     }
 }

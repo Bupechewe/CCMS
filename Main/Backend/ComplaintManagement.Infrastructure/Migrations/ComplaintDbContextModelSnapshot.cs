@@ -16,7 +16,7 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208081630_AddAccountsAndPlatformManagement";
+    public override string LastMigrationId => "20261208095209_AddReleaseFeatures";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -151,6 +151,38 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("BackupCodes");
             });
 
+        modelBuilder.Entity("ComplaintManagement.Domain.Entities.ChecklistProgress", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<string>("CompletedSteps")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<DateTime?>("DismissedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
+                b.Property<int>("UserId")
+                    .HasColumnType("int");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UserId", "Role")
+                    .IsUnique();
+
+                b.ToTable("ChecklistProgress");
+            });
+
         modelBuilder.Entity("ComplaintManagement.Domain.Entities.Complaint", b =>
             {
                 var id = b.Property<int>("Id")
@@ -240,6 +272,13 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int?>("SubmittedByUserId")
                     .HasColumnType("int");
+
+                b.Property<DateTime?>("TermsAcceptedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("TermsVersion")
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
 
                 b.Property<DateTime?>("UpdatedAt")
                     .HasColumnType("datetime2");
@@ -897,6 +936,45 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("InAppNotifications");
             });
 
+        modelBuilder.Entity("ComplaintManagement.Domain.Entities.LegalDocument", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<string>("Body")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<DateTime>("ConfirmedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int>("ConfirmedByUserId")
+                    .HasColumnType("int");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<int>("OrganizationId")
+                    .HasColumnType("int");
+
+                b.Property<int>("Version")
+                    .HasColumnType("int");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ConfirmedByUserId");
+
+                b.HasIndex("OrganizationId", "Kind", "Version")
+                    .IsUnique();
+
+                b.ToTable("LegalDocuments");
+            });
+
         modelBuilder.Entity("ComplaintManagement.Domain.Entities.NotificationOutboxMessage", b =>
             {
                 var id = b.Property<long>("Id")
@@ -1048,6 +1126,10 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int?>("ActorUserId")
                     .HasColumnType("int");
+
+                b.Property<string>("Details")
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
 
                 b.Property<string>("EventType")
                     .IsRequired()
@@ -1341,6 +1423,36 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("RefreshTokens");
             });
 
+        modelBuilder.Entity("ComplaintManagement.Domain.Entities.TermsAcceptance", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<DateTime>("AcceptedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int?>("OrganizationId")
+                    .HasColumnType("int");
+
+                b.Property<int>("UserId")
+                    .HasColumnType("int");
+
+                b.Property<int>("Version")
+                    .HasColumnType("int");
+
+                b.HasKey("Id");
+
+                b.HasIndex("OrganizationId");
+
+                b.HasIndex("UserId", "OrganizationId", "Version")
+                    .IsUnique();
+
+                b.ToTable("TermsAcceptances");
+            });
+
         modelBuilder.Entity("ComplaintManagement.Domain.Entities.User", b =>
             {
                 var id = b.Property<int>("Id")
@@ -1352,11 +1464,17 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("AccessFailedCount")
                     .HasColumnType("int");
 
+                b.Property<DateTime?>("AnonymizedAt")
+                    .HasColumnType("datetime2");
+
                 b.Property<string>("ConcurrencyStamp")
                     .IsConcurrencyToken()
                     .HasColumnType("nvarchar(max)");
 
                 b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<DateTime?>("DeletionRequestedAt")
                     .HasColumnType("datetime2");
 
                 b.Property<string>("Email")
@@ -1420,6 +1538,9 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("nvarchar(256)");
 
                 b.HasKey("Id");
+
+                b.HasIndex("DeletionRequestedAt")
+                    .HasFilter("[DeletionRequestedAt] IS NOT NULL AND [AnonymizedAt] IS NULL");
 
                 b.HasIndex("Email")
                     .IsUnique();
@@ -1785,6 +1906,15 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("ComplaintManagement.Domain.Entities.ChecklistProgress", b =>
+            {
+                b.HasOne("ComplaintManagement.Domain.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("ComplaintManagement.Domain.Entities.Complaint", b =>
             {
                 b.HasOne("ComplaintManagement.Domain.Entities.User", "AssignedToUser")
@@ -2062,6 +2192,21 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("ComplaintManagement.Domain.Entities.LegalDocument", b =>
+            {
+                b.HasOne("ComplaintManagement.Domain.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("ConfirmedByUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("ComplaintManagement.Domain.Entities.Organization", null)
+                    .WithMany()
+                    .HasForeignKey("OrganizationId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("ComplaintManagement.Domain.Entities.NotificationOutboxMessage", b =>
             {
                 b.HasOne("ComplaintManagement.Domain.Entities.User", null)
@@ -2175,6 +2320,20 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("ComplaintManagement.Domain.Entities.TermsAcceptance", b =>
+            {
+                b.HasOne("ComplaintManagement.Domain.Entities.Organization", null)
+                    .WithMany()
+                    .HasForeignKey("OrganizationId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("ComplaintManagement.Domain.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
 

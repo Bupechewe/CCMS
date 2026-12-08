@@ -8,6 +8,7 @@ using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Api.Security;
 using ComplaintManagement.Application.Security;
 using ComplaintManagement.Application.Services.Accounts;
+using ComplaintManagement.Application.Common;
 using ComplaintManagement.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -30,6 +31,7 @@ public sealed class AccountController : ControllerBase
     [ProducesResponseType<AccountResponse>(200)]
     [HttpGet("me")]
     [AllowBeforePasswordChange]
+    [AllowBeforeTermsAcceptance]
     public async Task<IResult> GetMe([FromServices] IApplicationDbContext db, CancellationToken ct)
     {
         var user = AccountSession.GetUser(HttpContext);
@@ -67,6 +69,7 @@ public sealed class AccountController : ControllerBase
     [ProducesResponseType<ApiProblem>(423, "application/problem+json")]
     [HttpPost("me/password")]
     [AllowBeforePasswordChange]
+    [AllowBeforeTermsAcceptance]
     [EnableRateLimiting("auth")]
     public async Task<IResult> PostMePassword([FromBody] ChangePassword request, [FromServices] UserManager<User> users,
         [FromServices] SignInManager<User> signIns, [FromServices] IAccountSessions sessions,
@@ -113,6 +116,7 @@ public sealed class AccountController : ControllerBase
     [ProducesResponseType<ApiProblem>(409, "application/problem+json")]
     [HttpPost("me/sessions/revoke")]
     [AllowBeforePasswordChange]
+    [AllowBeforeTermsAcceptance]
     public async Task<IResult> PostMeSessionsRevoke([FromServices] UserManager<User> users,
         [FromServices] IAccountAudit audit, [FromServices] IAccountSessions sessions)
     {
@@ -162,6 +166,43 @@ public sealed class AccountController : ControllerBase
         {
             codes = await backupCodes.CreateAsync(user.Id, HttpContext.ToRequestContext(), HttpContext.RequestAborted)
         });
+    }
+
+    /// <summary>What deleting the account would involve: the grace period and any duties to hand over first.</summary>
+    /// <remarks>Access: Any signed-in account.</remarks>
+    [ProducesResponseType<AccountDeletionStatusResponse>(200)]
+    [HttpGet("me/deletion")]
+    [AllowBeforeTermsAcceptance]
+    public async Task<IResult> GetMeDeletion([FromServices] IAccountDeletionService deletion, CancellationToken ct) =>
+        Results.Ok(await deletion.StatusAsync(AccountSession.GetUser(HttpContext), ct));
+
+    /// <summary>Delete the account: it is deactivated at once and anonymized after the grace period.</summary>
+    /// <remarks>Access: Any signed-in account, confirming its password.</remarks>
+    [ProducesResponseType<AccountDeletionScheduledResponse>(200)]
+    [ProducesResponseType<ApiProblem>(409, "application/problem+json")]
+    [ProducesResponseType<ApiProblem>(423, "application/problem+json")]
+    [HttpPost("me/deletion")]
+    [AllowBeforeTermsAcceptance]
+    [EnableRateLimiting("auth")]
+    public async Task<IResult> PostMeDeletion([FromBody] DeleteAccountRequest request,
+        [FromServices] SignInManager<User> signIns, [FromServices] UserManager<User> users,
+        [FromServices] IAccountDeletionService deletion)
+    {
+        var errors = DeleteAccountRequestValidator.Instance.Check(request);
+        if (errors.Count > 0)
+            return new ApiError(400, errors: errors);
+
+        var user = AccountSession.GetUser(HttpContext);
+        var check = await signIns.CheckPasswordSignInAsync(user, request.CurrentPassword, lockoutOnFailure: true);
+        if (check.IsLockedOut)
+            return new ApiError(423, "account_locked");
+        if (!check.Succeeded)
+            return IdentityFailure(IdentityResult.Failed(users.ErrorDescriber.PasswordMismatch()));
+
+        var result = await deletion.RequestAsync(HttpContext.ToRequestContext(), user, HttpContext.RequestAborted);
+        if (result.Outcome == ServiceOutcome.Ok)
+            SessionCookie.Clear(HttpContext);
+        return result.ToHttpResult();
     }
 
     private static IResult IdentityFailure(IdentityResult result) =>

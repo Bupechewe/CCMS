@@ -10,6 +10,7 @@ import { useAuth } from '../stores/auth/useAuth'
 import { getWorkspaceRole, workspaceRoleLabel } from '../stores/organizations/workspaceRoles'
 import LoginPage from './LoginPage'
 import { PublicHomeLink } from './PublicEntryPages'
+import { LegalLinks } from '../components/LegalLinks'
 
 function invitationToken(input: string) {
   const value = input.trim()
@@ -146,5 +147,6 @@ export default function AcceptInvitationPage() {
         </form>}
       </>}
     </section>
+    <LegalLinks className="mt-8" />
   </main>
 }
