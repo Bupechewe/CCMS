@@ -99,7 +99,8 @@ A copy of this plan is kept in the project at docs/IMPLEMENTATION-PLAN.md. Both 
 | 3. Screen redesign | Done | Grouped navigation, account menu and Settings tabs, rebuilt complaint details, phone cards for members and wide tables, form validation with focus, short references with Copy, page titles, and Africa/Lusaka as the configurable default time zone (backend date boundaries included). 229 backend tests, lint, build, 23 Vitest tests and 20 Playwright tests pass. |
 | 4. Animation and feedback | Done | Page transitions with reduced-motion support, skeletons, toasts, busy states, empty states with next actions, error messages by cause with Retry, error boundaries, and server-error and session-expired screens. |
 | 5. Backend foundations | Done | Serilog rolling logs and correlation IDs, one error shape with reference IDs, FluentValidation, database health check, security headers, compression exclusions, trusted-proxy and key-storage settings, idempotent retries, account and SLA auditing, and complete Swagger. 256 backend, 33 frontend and 20 Playwright tests pass. Follow-ups: record old and new values in SLA audit entries; set a retention period for account audit records with the privacy work. |
-| 6–9 | Not started |  |
+| 6. Notifications | Done, one check open | Recipient rules for every event, account inbox, queued email, unread counts and SignalR live updates with server-side checks. 293 backend, 40 frontend and 22 Playwright tests pass. Still open: send a test email through Mailpit, then turn on NotificationDelivery:Enabled after checking the queue. Decisions: named guests get no email; retention is set in Phase 8; hosting notes (one server, WebSockets, no query strings in proxy logs) go into the Phase 9 checks. |
+| 7–9 | Not started |  |
 
 ## Work plan
 
