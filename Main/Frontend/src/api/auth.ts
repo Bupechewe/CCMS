@@ -9,6 +9,8 @@ export interface AuthenticatedUser {
   id: number
   fullName: string
   email: string
+  isPlatformAdmin?: boolean
+  mustChangePassword?: boolean
 }
 
 export interface LoginResponse {
@@ -58,6 +60,12 @@ export async function login(request: LoginRequest): Promise<LoginResponse> {
   return response.data
 }
 
+/** Trades the refresh cookie for a new access token. The header shows the request came from this app. */
+export async function refreshSession(): Promise<LoginResponse> {
+  const response = await apiClient.post<LoginResponse>('/auth/refresh', null, { headers: { 'X-CCMS-Session': '1' } })
+  return response.data
+}
+
 export async function register(
   request: RegisterRequest,
 ): Promise<RegisterResponse> {
@@ -83,10 +91,43 @@ export interface ForgotPasswordRequest {
 }
 
 export interface ResetPasswordRequest {
-  userId: string
-  token: string
+  email: string
+  code: string
   newPassword: string
   confirmPassword: string
+}
+
+export interface RecoveryStartRequest {
+  email: string
+  backupCode: string
+  newEmail: string
+}
+
+export interface RecoveryCompleteRequest extends RecoveryStartRequest {
+  emailCode: string
+  newPassword: string
+  confirmPassword: string
+}
+
+export async function startRecovery(request: RecoveryStartRequest): Promise<MessageResponse> {
+  return (await apiClient.post<MessageResponse>('/auth/recover/start', request)).data
+}
+
+export async function completeRecovery(request: RecoveryCompleteRequest): Promise<MessageResponse> {
+  return (await apiClient.post<MessageResponse>('/auth/recover/complete', request)).data
+}
+
+export interface BackupCodeStatus {
+  remaining: number
+  createdAt: string | null
+}
+
+export async function getBackupCodeStatus(): Promise<BackupCodeStatus> {
+  return (await apiClient.get<BackupCodeStatus>('/me/backup-codes')).data
+}
+
+export async function createBackupCodes(currentPassword: string): Promise<string[]> {
+  return (await apiClient.post<{ codes: string[] }>('/me/backup-codes', { currentPassword })).data.codes
 }
 
 export async function forgotPassword(
@@ -129,6 +170,7 @@ export interface AccountContext extends AuthenticatedUser {
   emailConfirmed: boolean
   isActive: boolean
   memberships: OrganizationMembership[]
+  suspendedOrganizations?: Array<{ id: number; name: string }>
 }
 
 export async function getAccountContext(): Promise<AccountContext> {

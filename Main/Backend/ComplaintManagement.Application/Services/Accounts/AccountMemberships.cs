@@ -7,9 +7,19 @@ namespace ComplaintManagement.Application.Services.Accounts;
 public sealed record AccountMembership(int Id, string Name, string Slug, bool AllowRegisteredSubmissions,
     DateTimeOffset? SetupCompletedAt, string Role, DateTime JoinedAt, string[] Permissions);
 
+public sealed record SuspendedOrganization(int Id, string Name);
+
 /// <summary>The active organization memberships of an account, with the permissions each role grants.</summary>
 public static class AccountMemberships
 {
+    /// <summary>Organizations this account belongs to that the platform has suspended, by name only.</summary>
+    public static Task<SuspendedOrganization[]> ReadSuspendedAsync(int userId, IApplicationDbContext db, CancellationToken ct) =>
+        db.OrganizationMemberships.AsNoTracking()
+            .Where(m => m.UserId == userId && m.IsActive && m.Organization.SuspendedAt != null)
+            .OrderBy(m => m.Organization.Name)
+            .Select(m => new SuspendedOrganization(m.OrganizationId, m.Organization.Name))
+            .ToArrayAsync(ct);
+
     public static async Task<AccountMembership[]> ReadAsync(int userId, IApplicationDbContext db, CancellationToken ct)
     {
         var rows = await db.OrganizationMemberships.AsNoTracking()

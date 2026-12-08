@@ -4,7 +4,7 @@ import axios from 'axios'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowLeft, ArrowRight, ClipboardList, Mail } from 'lucide-react'
 import { useForm } from 'react-hook-form'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { z } from 'zod'
 import '../config/validation'
 import { forgotPassword, resendVerification } from '../api/auth'
@@ -19,6 +19,7 @@ export default function ForgotPasswordPage({ verification = false }: { verificat
   usePageTitle(verification ? 'Resend verification email' : 'Reset your password')
   const [confirmation, setConfirmation] = useState<string | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
+  const navigate = useNavigate()
 
   const {
     register,
@@ -34,8 +35,12 @@ export default function ForgotPasswordPage({ verification = false }: { verificat
 
     try {
       const email = values.email.trim()
-      const result = verification ? await resendVerification(email) : await forgotPassword({ email })
-      setConfirmation(result.message)
+      if (verification) {
+        setConfirmation((await resendVerification(email)).message)
+      } else {
+        const { message } = await forgotPassword({ email })
+        void navigate('/reset-password', { state: { email, message } })
+      }
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 429) {
         setServerError('Too many requests. Please try again later.')
@@ -88,7 +93,7 @@ export default function ForgotPasswordPage({ verification = false }: { verificat
                 {verification ? 'Request a verification link' : 'Forgot your password?'}
               </h2>
               <p className="mt-2 text-sm leading-6 text-slate-600">
-                {verification ? 'Enter the email address you used to register.' : 'Enter your registered email address to request a reset link.'}
+                {verification ? 'Enter the email address you used to register.' : 'Enter your registered email address and we will email you a 6-digit code.'}
               </p>
 
               <form
@@ -145,10 +150,18 @@ export default function ForgotPasswordPage({ verification = false }: { verificat
                   disabled={isSubmitting}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white hover:bg-primary-hover disabled:cursor-wait disabled:opacity-60"
                 >
-                  {isSubmitting ? 'Sending request...' : verification ? 'Send verification link' : 'Send reset link'}
+                  {isSubmitting ? 'Sending request...' : verification ? 'Send verification link' : 'Send reset code'}
                   {!isSubmitting && <ArrowRight size={18} aria-hidden="true" />}
                 </button>
               </form>
+
+              {!verification && (
+                <p className="mt-5 text-sm">
+                  <Link to="/recover" className="font-semibold text-link hover:text-link-hover">
+                    Cannot receive email? Use a backup code
+                  </Link>
+                </p>
+              )}
 
               <Link
                 to="/login"

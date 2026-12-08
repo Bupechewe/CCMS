@@ -22,19 +22,24 @@ namespace ComplaintManagement.Api.Controllers;
 [Route("api")]
 [Authorize]
 [NoStoreResponse]
+[AllowPlatformAccount]
 public sealed class AccountController : ControllerBase
 {
     /// <summary>The signed-in account and its organizations.</summary>
     /// <remarks>Access: Any signed-in account.</remarks>
     [ProducesResponseType<AccountResponse>(200)]
     [HttpGet("me")]
+    [AllowBeforePasswordChange]
     public async Task<IResult> GetMe([FromServices] IApplicationDbContext db, CancellationToken ct)
     {
         var user = AccountSession.GetUser(HttpContext);
         return Results.Ok(new
         {
             user.Id, user.FullName, user.Email, user.EmailConfirmed, user.IsActive,
-            memberships = await AccountMemberships.ReadAsync(user.Id, db, ct)
+            memberships = await AccountMemberships.ReadAsync(user.Id, db, ct),
+            suspendedOrganizations = await AccountMemberships.ReadSuspendedAsync(user.Id, db, ct),
+            isPlatformAdmin = User.HasClaim(PlatformAccess.Claim, "true"),
+            user.MustChangePassword
         });
     }
 
@@ -59,16 +64,47 @@ public sealed class AccountController : ControllerBase
     /// <remarks>Access: Any signed-in account.</remarks>
     [ProducesResponseType(204)]
     [ProducesResponseType<ApiProblem>(409, "application/problem+json")]
+    [ProducesResponseType<ApiProblem>(423, "application/problem+json")]
     [HttpPost("me/password")]
+    [AllowBeforePasswordChange]
     [EnableRateLimiting("auth")]
-    public async Task<IResult> PostMePassword([FromBody] ChangePassword request, [FromServices] UserManager<User> users)
+    public async Task<IResult> PostMePassword([FromBody] ChangePassword request, [FromServices] UserManager<User> users,
+        [FromServices] SignInManager<User> signIns, [FromServices] IAccountSessions sessions,
+        [FromServices] IAccountCodeService codes, [FromServices] IAccountAudit audit, [FromServices] IApplicationDbContext db)
     {
         var errors = ChangePasswordValidator.Instance.Check(request);
         if (errors.Count > 0)
             return new ApiError(400, errors: errors);
 
-        var result = await users.ChangePasswordAsync(AccountSession.GetUser(HttpContext), request.CurrentPassword!, request.NewPassword!);
-        return result.Succeeded ? Results.NoContent() : IdentityFailure(result);
+        var user = AccountSession.GetUser(HttpContext);
+        // Counted against the lockout like any other password check.
+        var check = await signIns.CheckPasswordSignInAsync(user, request.CurrentPassword!, lockoutOnFailure: true);
+        if (check.IsLockedOut)
+            return new ApiError(423, "account_locked");
+        if (!check.Succeeded)
+            return IdentityFailure(IdentityResult.Failed(users.ErrorDescriber.PasswordMismatch()));
+        if (user.MustChangePassword && request.NewPassword == request.CurrentPassword)
+            return IdentityFailure(IdentityResult.Failed(new IdentityError
+            {
+                Code = "PasswordUnchanged", Description = "Choose a different password from the current one."
+            }));
+
+        var result = await users.ChangePasswordAsync(user, request.CurrentPassword!, request.NewPassword!);
+        if (!result.Succeeded)
+            return IdentityFailure(result);
+
+        if (user.MustChangePassword)
+        {
+            user.MustChangePassword = false;
+            await users.UpdateAsync(user);
+        }
+
+        await sessions.RevokeAllAsync(user.Id, CancellationToken.None);
+        await codes.DiscardAsync(user.Id, CancellationToken.None);
+        audit.Add(AccountAuditEventTypes.PasswordChanged, user.Id, HttpContext.ToRequestContext());
+        await db.SaveChangesAsync(CancellationToken.None);
+        SessionCookie.Clear(HttpContext);
+        return Results.NoContent();
     }
 
     /// <summary>Sign out everywhere.</summary>
@@ -76,16 +112,56 @@ public sealed class AccountController : ControllerBase
     [ProducesResponseType(204)]
     [ProducesResponseType<ApiProblem>(409, "application/problem+json")]
     [HttpPost("me/sessions/revoke")]
+    [AllowBeforePasswordChange]
     public async Task<IResult> PostMeSessionsRevoke([FromServices] UserManager<User> users,
-        [FromServices] IAccountAudit audit)
+        [FromServices] IAccountAudit audit, [FromServices] IAccountSessions sessions)
     {
         var user = AccountSession.GetUser(HttpContext);
         var result = await users.UpdateSecurityStampAsync(user);
-        if (result.Succeeded)
-            await audit.RecordAsync(AccountAuditEventTypes.SignedOut, user.Id,
-                HttpContext.Connection.RemoteIpAddress?.ToString(), CorrelationId.Get(HttpContext),
-                CancellationToken.None);
-        return result.Succeeded ? Results.NoContent() : IdentityFailure(result);
+        if (!result.Succeeded)
+            return IdentityFailure(result);
+
+        await sessions.RevokeAllAsync(user.Id, CancellationToken.None);
+        SessionCookie.Clear(HttpContext);
+        await audit.RecordAsync(AccountAuditEventTypes.SignedOut, user.Id,
+            HttpContext.Connection.RemoteIpAddress?.ToString(), CorrelationId.Get(HttpContext),
+            CancellationToken.None);
+        return Results.NoContent();
+    }
+
+    /// <summary>How many unused recovery codes the account has.</summary>
+    /// <remarks>Access: Any signed-in account.</remarks>
+    [ProducesResponseType<BackupCodeStatus>(200)]
+    [HttpGet("me/backup-codes")]
+    public async Task<IResult> GetMeBackupCodes([FromServices] IBackupCodeService backupCodes, CancellationToken ct) =>
+        Results.Ok(await backupCodes.StatusAsync(AccountSession.GetUser(HttpContext).Id, ct));
+
+    /// <summary>Create ten new recovery codes, shown this once. Earlier codes stop working.</summary>
+    /// <remarks>Access: Any signed-in account, confirming its password.</remarks>
+    [ProducesResponseType<BackupCodesResponse>(200)]
+    [ProducesResponseType<ApiProblem>(423, "application/problem+json")]
+    [HttpPost("me/backup-codes")]
+    [SensitiveResponse]
+    [EnableRateLimiting("auth")]
+    public async Task<IResult> PostMeBackupCodes([FromBody] CreateBackupCodesRequest request,
+        [FromServices] SignInManager<User> signIns, [FromServices] UserManager<User> users,
+        [FromServices] IBackupCodeService backupCodes)
+    {
+        var errors = CreateBackupCodesRequestValidator.Instance.Check(request);
+        if (errors.Count > 0)
+            return new ApiError(400, errors: errors);
+
+        var user = AccountSession.GetUser(HttpContext);
+        var check = await signIns.CheckPasswordSignInAsync(user, request.CurrentPassword, lockoutOnFailure: true);
+        if (check.IsLockedOut)
+            return new ApiError(423, "account_locked");
+        if (!check.Succeeded)
+            return IdentityFailure(IdentityResult.Failed(users.ErrorDescriber.PasswordMismatch()));
+
+        return Results.Ok(new
+        {
+            codes = await backupCodes.CreateAsync(user.Id, HttpContext.ToRequestContext(), HttpContext.RequestAborted)
+        });
     }
 
     private static IResult IdentityFailure(IdentityResult result) =>

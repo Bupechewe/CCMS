@@ -164,6 +164,8 @@ public sealed class ComplaintCommunicationService(IApplicationDbContext db, IIde
         if (visible is null) return ServiceResults.NotFound();
 
         ctx.NoStore();
+        if (await OrganizationSuspension.IsSuspendedAsync(db, visible.OrganizationId, ct))
+            return OrganizationSuspension.ReadOnlyRefusal();
         return await idempotency.RunAsync(ctx, PublicComplaintAccess.RetryScope(ctx),
             new { operation = "public-message", reference, body }, async attempt =>
         {

@@ -9,10 +9,11 @@ namespace ComplaintManagement.Api.HostedServices;
 
 internal sealed class AnonymousComplaintRetentionWorker(
     IServiceScopeFactory scopes, ILogger<AnonymousComplaintRetentionWorker> logger,
-    IOptions<AnonymousRetentionOptions> options) : BackgroundService
+    IOptions<AnonymousRetentionOptions> options, JobMonitor jobs) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        jobs.Configured(JobMonitor.AnonymousRetention, options.Value.CleanupInterval() is not null);
         if (options.Value.CleanupInterval() is not { } interval)
         {
             logger.LogWarning("Anonymous complaint retention is off. Expired anonymous content is not removed.");
@@ -42,10 +43,12 @@ internal sealed class AnonymousComplaintRetentionWorker(
 
                 logger.LogInformation("Anonymous retention finished: {Purged} purged, {Skipped} skipped.",
                     checkedCount - skipped, skipped);
+                jobs.Ran(JobMonitor.AnonymousRetention, true);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex)
             {
+                jobs.Ran(JobMonitor.AnonymousRetention, false);
                 logger.LogError(ex, "Anonymous complaint retention failed; it will be retried.");
             }
         }
@@ -57,7 +60,7 @@ internal sealed class AnonymousComplaintRetentionWorker(
     {
         var now = DateTime.UtcNow;
         var candidates = await db.Complaints.AsNoTracking()
-            .Where(c => c.IsAnonymous && c.AnonymousContentPurgedAt == null &&
+            .Where(c => c.IsAnonymous && c.AnonymousContentPurgedAt == null && c.Organization.SuspendedAt == null &&
                 c.SubmittedAt.AddDays(c.Organization.AnonymousRetentionDays) <= now)
             .OrderBy(c => c.SubmittedAt).ThenBy(c => c.Id).Select(c => new { c.Id, c.OrganizationId })
             .Take(100).ToListAsync(ct);
@@ -68,7 +71,7 @@ internal sealed class AnonymousComplaintRetentionWorker(
             await db.LockOrganizationAsync(candidate.OrganizationId, ct);
             var complaint = await db.Complaints.FromSql(
                 $"SELECT * FROM [Complaints] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {candidate.Id} AND [OrganizationId] = {candidate.OrganizationId}")
-                .Where(c => c.IsAnonymous && c.AnonymousContentPurgedAt == null &&
+                .Where(c => c.IsAnonymous && c.AnonymousContentPurgedAt == null && c.Organization.SuspendedAt == null &&
                     c.SubmittedAt.AddDays(c.Organization.AnonymousRetentionDays) <= now)
                 .SingleOrDefaultAsync(ct);
             if (complaint is null)

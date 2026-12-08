@@ -5,7 +5,8 @@ everything below is a setting, not a fixed choice. Set values in `appsettings.js
 is not committed, or as environment variables (use two underscores for each level, for example
 `DataProtection__KeyStore`).
 
-Secrets (database connection string, sign-in signing key, email password) are never committed.
+Secrets (database connection string, sign-in signing key, code hashing key, email password, first administrator
+password) are never committed.
 
 ## Settings to decide before going live
 
@@ -25,7 +26,7 @@ claim any visitor address. Ask the provider which addresses their proxy uses.
 
 ### Encryption keys (`DataProtection`)
 
-These keys protect emailed verification and password reset links, paging positions and saved retry results.
+These keys protect emailed verification links, paging positions and saved retry results.
 If they are lost on redeployment, links already sent stop working.
 
 | Setting | Meaning |
@@ -40,6 +41,49 @@ If they are lost on redeployment, links already sent stop working.
 * Changing from empty to either value makes links and saved results issued before the change unusable, once.
   People can request a new link.
 * In production the application logs a warning while this is empty.
+
+### Code hashing key (`Security`)
+
+Emailed codes, backup codes and refresh tokens are stored only as keyed hashes.
+
+| Setting | Meaning |
+|---|---|
+| `Security:CodeHashKey` | Base64 text of at least 32 random bytes. Required in production: the application does not start without it |
+| `Security:PreviousCodeHashKeys` | List of replaced keys that are still accepted |
+
+* Keep it outside Git and apart from the sign-in signing key. Outside production a missing key is derived from the
+  signing key.
+* To replace it, put the old value in `PreviousCodeHashKeys` and set the new one. Backup codes are made once and kept
+  for a long time, so removing an old key makes the backup codes created under it stop working.
+* If the key is lost, everyone signs in again and creates new backup codes.
+
+### Sign-in sessions (`Sessions`)
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `Sessions:RefreshTokenDays` | A session ends this long after its last renewal | `7` |
+| `Sessions:AbsoluteDays` | A session ends this long after sign-in, however much it is used | `30` |
+| `Sessions:CleanupIntervalMinutes` | How often expired sessions and codes are deleted; `0` turns it off | `60` |
+
+* The refresh token is a cookie (`ccms_refresh`) that scripts cannot read, marked `Secure` and `SameSite=Strict` and
+  sent only to `/api/auth/refresh`. The web application and the API must therefore be on one site and served over
+  HTTPS. On another site, or over plain HTTP to anything but `localhost`, a page reload signs the person out.
+* A proxy must pass the `Set-Cookie` header and the `X-CCMS-Session` request header unchanged.
+
+### First platform administrator (`PlatformAdmin`)
+
+| Setting | Meaning |
+|---|---|
+| `PlatformAdmin:Email` | Address of the first administrator. It must not belong to an existing account |
+| `PlatformAdmin:FullName` | Name shown for it; optional |
+| `PlatformAdmin:Password` | Starting password, meeting the password rules. It must be changed at first sign-in |
+
+* Used only while there is no active platform administrator. There is no built-in default.
+* Provide the values from outside Git, for example `PlatformAdmin__Password` as an environment variable, and remove
+  the password once the administrator has signed in and changed it.
+* If the account cannot be created, the application starts and logs a warning saying why.
+* Add a second administrator soon: the only active one cannot be removed or suspended, and has no way back in without
+  the email address or a backup code.
 
 ### Browser protection headers
 
@@ -76,7 +120,8 @@ environment only. Raise it once HTTPS has been stable for a while.
 | `NotificationDelivery:MaxAttempts` | Tries before an email is given up (1 to 10) | `5` |
 
 While delivery is off, notification emails are queued. Turning it on sends the whole queue, so check how old it is
-first. Account emails (verification, password reset, invitations) are sent at once and do not use this switch.
+first. Account emails (verification, password reset and recovery codes, invitations) are sent at once and do not use
+this switch.
 See `EMAIL-TESTING.md` for local testing.
 
 ### Live updates (`LiveUpdates`)
@@ -124,3 +169,6 @@ Back up the database, then apply the migrations before starting the new version.
 
 * The foundations release adds three tables: encryption keys, retry records and sign-in audit records.
 * The notifications release lets a notification preference belong to an account with no organization.
+* The accounts release adds tables for emailed codes, backup codes and refresh tokens, and columns for suspension,
+  platform accounts and the audit trail. Before starting it, set `Security:CodeHashKey` and the `PlatformAdmin`
+  values. Anyone signed in during the upgrade signs in again, and password reset links sent before it no longer work.

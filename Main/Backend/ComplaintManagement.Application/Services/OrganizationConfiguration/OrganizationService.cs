@@ -84,7 +84,7 @@ public sealed class OrganizationService(IApplicationDbContext db) : IOrganizatio
             });
 
         var userIsActive = await db.Users.AnyAsync(
-            u => u.Id == userId && u.IsActive && u.EmailConfirmed, ct);
+            u => u.Id == userId && u.IsActive && u.EmailConfirmed && !u.IsPlatformAccount, ct);
 
         if (!userIsActive)
             return ServiceResults.Forbid();

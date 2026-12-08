@@ -63,6 +63,8 @@ export interface PublicComplaintTimeline {
   submittedAt: string
   nextCursor: string | null
   items: PublicTimelineItem[]
+  /** True while the organization is suspended: updates can be read but nothing can be added. */
+  readOnly?: boolean
 }
 
 export function publicComplaintHeaders(guestToken?: string) {

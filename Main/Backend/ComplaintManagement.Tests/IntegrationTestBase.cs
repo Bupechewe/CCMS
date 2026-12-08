@@ -88,6 +88,8 @@ public abstract class IntegrationTestBase : IAsyncLifetime
     protected string _logRoot = string.Empty;
 
     protected readonly FailAfterCommitInterceptor _commitFault = new();
+    /// <summary>The application's clock. Real time until a test freezes it.</summary>
+    protected readonly TestClock _clock = new();
 
     protected IntegrationTestBase(SqlServerFixture sqlServer) => _sqlServer = sqlServer;
 
@@ -108,6 +110,10 @@ public abstract class IntegrationTestBase : IAsyncLifetime
             ["AttachmentStorage:PurgeIntervalHours"] = "0",
             ["AnonymousRetention:IntervalMinutes"] = "0",
             ["Idempotency:CleanupIntervalMinutes"] = "0",
+            ["Sessions:CleanupIntervalMinutes"] = "0",
+            // Tests create platform administrators themselves, whatever the developer's own settings say.
+            ["PlatformAdmin:Email"] = "",
+            ["PlatformAdmin:Password"] = "",
             // Live connections are rechecked often so the expiry tests do not have to wait.
             ["LiveUpdates:SessionCheckSeconds"] = "1",
             ["Jwt:SigningKey"] = SigningKey,
@@ -151,6 +157,8 @@ public abstract class IntegrationTestBase : IAsyncLifetime
                     options.UseSqlServer(connectionString).AddInterceptors(_commitFault));
                 services.RemoveAll<IEmailService>();
                 services.AddSingleton<IEmailService>(_emailService);
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton<TimeProvider>(_clock);
                 services.RemoveAll<IClaimsTransformation>();
                 services.AddSingleton<IClaimsTransformation>(
                     _claimsTransformation);
@@ -175,7 +183,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
                 });
             });
         });
-        _client = _factory.CreateClient();
+        _client = _factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ComplaintDbContext>();
@@ -330,6 +338,95 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         db.Users.Add(user);
         await db.SaveChangesAsync();
         return user.Id;
+    }
+
+    protected const string AccountPassword = "Original1!";
+
+    protected sealed record BrowserSession(string Access, string Refresh, string SetCookie, string Body);
+
+    protected async Task<BrowserSession> SignInAsync(string email, string password = AccountPassword)
+    {
+        using var response = await Client.PostAsJsonAsync("/api/auth/login", new { email, password });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await ReadSessionAsync(response);
+    }
+
+    protected async Task<HttpResponseMessage> RefreshAsync(
+        string refreshToken, string? header = "1", string? fetchSite = null, string? origin = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh");
+        request.Headers.Add("Cookie", $"ccms_refresh={refreshToken}");
+        if (header is not null) request.Headers.Add("X-CCMS-Session", header);
+        if (fetchSite is not null) request.Headers.Add("Sec-Fetch-Site", fetchSite);
+        if (origin is not null) request.Headers.Add("Origin", origin);
+        return await Client.SendAsync(request);
+    }
+
+    protected async Task<BrowserSession> RefreshedAsync(string refreshToken)
+    {
+        using var response = await RefreshAsync(refreshToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await ReadSessionAsync(response);
+    }
+
+    private static async Task<BrowserSession> ReadSessionAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"), v => v.StartsWith("ccms_refresh="));
+        var refresh = cookie["ccms_refresh=".Length..cookie.IndexOf(';')];
+        using var document = JsonDocument.Parse(body);
+        return new BrowserSession(document.RootElement.GetProperty("accessToken").GetString()!, refresh, cookie, body);
+    }
+
+    /// <summary>A verified account that can really sign in.</summary>
+    protected async Task<(int Id, string Email)> CreateAccountAsync(string password = AccountPassword)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<User>>();
+        var email = $"account-{Guid.NewGuid():N}@example.invalid";
+        var user = new User
+        {
+            UserName = email, Email = email, FullName = "Account Test User", EmailConfirmed = true, IsActive = true
+        };
+        var created = await users.CreateAsync(user, password);
+        Assert.True(created.Succeeded, string.Join("; ", created.Errors.Select(e => e.Description)));
+        return (user.Id, email);
+    }
+
+    protected async Task<T> WithDbAsync<T>(Func<ComplaintDbContext, Task<T>> work)
+    {
+        using var scope = Factory.Services.CreateScope();
+        return await work(scope.ServiceProvider.GetRequiredService<ComplaintDbContext>());
+    }
+
+    protected static string ExtractCode(string html)
+    {
+        var match = Regex.Match(html, "<strong>([0-9]{6})</strong>");
+        Assert.True(match.Success, "The email did not contain a six-digit code.");
+        return match.Groups[1].Value;
+    }
+
+    protected static string WrongCode(string code) => code == "000000" ? "000001" : "000000";
+
+    /// <summary>What a caller can compare between two responses: everything but the per-request references.</summary>
+    protected static async Task<string> ComparableAsync(HttpResponseMessage response)
+    {
+        var text = await response.Content.ReadAsStringAsync();
+        var body = System.Text.Json.Nodes.JsonNode.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text)!.AsObject();
+        foreach (var name in new[] { "errorReference", "traceId", "correlationId" }) body.Remove(name);
+        return $"{(int)response.StatusCode} {body.ToJsonString()}";
+    }
+
+    /// <summary>Time that stands still on request, so that expiry edges can be tested to the second.</summary>
+    protected sealed class TestClock : TimeProvider
+    {
+        private DateTimeOffset? _now;
+
+        public override DateTimeOffset GetUtcNow() => _now ?? System.GetUtcNow();
+
+        public void Freeze(DateTimeOffset? at = null) => _now = (at ?? System.GetUtcNow()).ToUniversalTime();
+
+        public void Advance(TimeSpan by) => _now = GetUtcNow() + by;
     }
 
     protected static string ExtractInvitationToken(string html)

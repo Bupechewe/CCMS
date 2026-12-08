@@ -27,7 +27,8 @@ internal sealed class LiveHub(LiveConnections connections, IApplicationDbContext
 
         connections.Add(new LiveConnection(Context, userId,
             Context.User.FindFirstValue(AccountSession.VersionClaim) ?? string.Empty,
-            DateTimeOffset.FromUnixTimeSeconds(expires).UtcDateTime));
+            DateTimeOffset.FromUnixTimeSeconds(expires).UtcDateTime,
+            Guid.TryParse(Context.User.FindFirstValue(AccountSession.FamilyClaim), out var family) ? family : null));
         // Chosen by the server from the token: nobody can ask for another person's inbox.
         await Groups.AddToGroupAsync(Context.ConnectionId, LiveGroups.Account(userId), Context.ConnectionAborted);
         await base.OnConnectedAsync();

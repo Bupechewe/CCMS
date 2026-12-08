@@ -95,282 +95,107 @@ public sealed class AccountRecoveryTests(SqlServerFixture sqlServer) : Integrati
     [Fact]
     public async Task PasswordRecovery_ForgotPassword_DoesNotRevealAccountExistence()
     {
-        var email = $"recovery-{Guid.NewGuid():N}@example.invalid";
-        var unknownEmail = $"unknown-{Guid.NewGuid():N}@example.invalid";
+        var (_, email) = await CreateAccountAsync();
+        var (inactiveId, inactive) = await CreateAccountAsync();
+        await WithDbAsync(db => db.Users.Where(u => u.Id == inactiveId)
+            .ExecuteUpdateAsync(set => set.SetProperty(u => u.IsActive, false)));
 
-        using (var scope = Factory.Services.CreateScope())
-        {
-            var userManager = scope.ServiceProvider.GetRequiredService<
-                Microsoft.AspNetCore.Identity.UserManager<User>>();
-
-            var user = new User
-            {
-                UserName = email,
-                Email = email,
-                FullName = "Recovery Test User",
-                EmailConfirmed = true,
-                IsActive = true
-            };
-
-            var created = await userManager.CreateAsync(
-                user, "OriginalPass!2026");
-
-            Assert.True(
-                created.Succeeded,
-                string.Join("; ", created.Errors.Select(e => e.Description)));
-        }
-
-        using var unknownResponse = await Client.PostAsJsonAsync(
-            "/api/auth/forgot-password",
-            new { email = unknownEmail });
+        using var unknownResponse = await Forgot($"unknown-{Guid.NewGuid():N}@example.invalid");
+        using var inactiveResponse = await Forgot(inactive);
+        Assert.Equal(0, _emailService.SuccessfulSendCount);
+        using var existingResponse = await Forgot(email);
 
         Assert.Equal(HttpStatusCode.OK, unknownResponse.StatusCode);
-        Assert.Equal(0, _emailService.SuccessfulSendCount);
-
-        var unknownBody = await unknownResponse.Content.ReadAsStringAsync();
-
-        using var existingResponse = await Client.PostAsJsonAsync(
-            "/api/auth/forgot-password",
-            new { email });
-
-        Assert.Equal(HttpStatusCode.OK, existingResponse.StatusCode);
-
-        var existingBody = await existingResponse.Content.ReadAsStringAsync();
-
-        Assert.Equal(unknownBody, existingBody);
+        var expected = await ComparableAsync(unknownResponse);
+        Assert.Equal(expected, await ComparableAsync(inactiveResponse));
+        Assert.Equal(expected, await ComparableAsync(existingResponse));
         Assert.Equal(1, _emailService.SuccessfulSendCount);
         Assert.Equal(email, _emailService.LastRecipient);
         Assert.Contains("/reset-password", _emailService.LastHtmlBody);
+        Assert.Contains("expires in 20 minutes", _emailService.LastHtmlBody);
     }
 
     [Fact]
-    public async Task PasswordRecovery_ResetToken_ChangesPassword_And_CannotBeReused()
+    public async Task PasswordRecovery_Code_ChangesPassword_And_CannotBeReused()
     {
-        var email = $"reset-{Guid.NewGuid():N}@example.invalid";
-        const string originalPassword = "OriginalPass!2026";
-        const string newPassword = "UpdatedPass!2026";
-
-        using (var scope = Factory.Services.CreateScope())
-        {
-            var userManager = scope.ServiceProvider.GetRequiredService<
-                Microsoft.AspNetCore.Identity.UserManager<User>>();
-
-            var user = new User
-            {
-                UserName = email,
-                Email = email,
-                FullName = "Password Reset Test User",
-                EmailConfirmed = true,
-                IsActive = true
-            };
-
-            var created = await userManager.CreateAsync(user, originalPassword);
-
-            Assert.True(
-                created.Succeeded,
-                string.Join("; ", created.Errors.Select(e => e.Description)));
-        }
-
-        using (var originalLogin = await Client.PostAsJsonAsync(
-            "/api/auth/login",
-            new { email, password = originalPassword }))
-        {
+        var (userId, email) = await CreateAccountAsync();
+        const string newPassword = "Updated1!";
+        using (var originalLogin = await Login(email, AccountPassword))
             Assert.Equal(HttpStatusCode.OK, originalLogin.StatusCode);
+
+        using (var forgot = await Forgot(email))
+            Assert.Equal(HttpStatusCode.OK, forgot.StatusCode);
+        var code = ExtractCode(_emailService.LastHtmlBody);
+
+        var stored = await WithDbAsync(db => db.AccountCodes.SingleAsync(c => c.UserId == userId));
+        Assert.Equal(64, stored.CodeHash.Length);
+        Assert.DoesNotContain(code, stored.CodeHash);
+        // The hash is keyed: a plain hash of a six-digit code could be reversed at once.
+        Assert.NotEqual(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(code))), stored.CodeHash);
+
+        using (var wrong = await Reset(email, WrongCode(code), newPassword))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+            using var unknown = await Reset("nobody@example.invalid", code, newPassword);
+            Assert.Equal(await ComparableAsync(wrong), await ComparableAsync(unknown));
         }
 
-        using (var forgotResponse = await Client.PostAsJsonAsync(
-            "/api/auth/forgot-password",
-            new { email }))
-        {
-            Assert.Equal(HttpStatusCode.OK, forgotResponse.StatusCode);
-        }
-
-        Assert.Equal(email, _emailService.LastRecipient);
-
-        var html = WebUtility.HtmlDecode(_emailService.LastHtmlBody);
-        var linkMatch = Regex.Match(html, "href=\"([^\"]+/reset-password[^\"]+)\"");
-
-        Assert.True(linkMatch.Success, "Password reset email has no reset link.");
-
-        var resetUrl = new Uri(linkMatch.Groups[1].Value);
-        var parameters = Microsoft.AspNetCore.WebUtilities.QueryHelpers
-            .ParseQuery(resetUrl.Query);
-
-        var userId = parameters["userId"].ToString();
-        var token = parameters["token"].ToString();
-
-        Assert.False(string.IsNullOrWhiteSpace(userId));
-        Assert.False(string.IsNullOrWhiteSpace(token));
-
-        using (var invalidReset = await Client.PostAsJsonAsync(
-            "/api/auth/reset-password",
-            new
-            {
-                userId,
-                token = "invalid-reset-token",
-                newPassword,
-                confirmPassword = newPassword
-            }))
-        {
-            Assert.Equal(HttpStatusCode.BadRequest, invalidReset.StatusCode);
-        }
-
-        using (var successfulReset = await Client.PostAsJsonAsync(
-            "/api/auth/reset-password",
-            new
-            {
-                userId,
-                token,
-                newPassword,
-                confirmPassword = newPassword
-            }))
-        {
-            Assert.Equal(HttpStatusCode.OK, successfulReset.StatusCode);
-        }
-
-        using (var oldLogin = await Client.PostAsJsonAsync(
-            "/api/auth/login",
-            new { email, password = originalPassword }))
-        {
+        using (var reset = await Reset(email, code, newPassword))
+            Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+        using (var oldLogin = await Login(email, AccountPassword))
             Assert.Equal(HttpStatusCode.Unauthorized, oldLogin.StatusCode);
-        }
-
-        using (var newLogin = await Client.PostAsJsonAsync(
-            "/api/auth/login",
-            new { email, password = newPassword }))
-        {
+        using (var newLogin = await Login(email, newPassword))
             Assert.Equal(HttpStatusCode.OK, newLogin.StatusCode);
-        }
+        using (var reused = await Reset(email, code, "Another1!"))
+            Assert.Equal(HttpStatusCode.BadRequest, reused.StatusCode);
 
-        using (var reusedReset = await Client.PostAsJsonAsync(
-            "/api/auth/reset-password",
-            new
-            {
-                userId,
-                token,
-                newPassword = "AnotherPass!2026",
-                confirmPassword = "AnotherPass!2026"
-            }))
-        {
-            Assert.Equal(HttpStatusCode.BadRequest, reusedReset.StatusCode);
-        }
+        var events = await WithDbAsync(db => db.AccountAuditEvents.Where(a => a.UserId == userId).Select(a => a.EventType).ToListAsync());
+        Assert.Contains("PasswordResetRequested", events);
+        Assert.Contains("PasswordReset", events);
+        var log = ReadLog();
+        Assert.DoesNotContain(code, log);
+        Assert.DoesNotContain(newPassword, log);
     }
 
     [Fact]
-    public async Task PasswordRecovery_ResetPassword_RejectsWeakPassword()
+    public async Task PasswordRecovery_ResetPassword_RejectsWeakPassword_WithoutSpendingTheCode()
     {
-        var email = $"weak-reset-{Guid.NewGuid():N}@example.invalid";
+        var (_, email) = await CreateAccountAsync();
+        using (await Forgot(email)) { }
+        var code = ExtractCode(_emailService.LastHtmlBody);
 
-        using (var scope = Factory.Services.CreateScope())
+        using (var weak = await Reset(email, code, "weakpassword123"))
         {
-            var userManager = scope.ServiceProvider.GetRequiredService<
-                Microsoft.AspNetCore.Identity.UserManager<User>>();
-
-            var user = new User
-            {
-                UserName = email,
-                Email = email,
-                FullName = "Weak Password Test User",
-                EmailConfirmed = true,
-                IsActive = true
-            };
-
-            var created = await userManager.CreateAsync(
-                user, "OriginalPass!2026");
-
-            Assert.True(
-                created.Succeeded,
-                string.Join("; ", created.Errors.Select(e => e.Description)));
+            Assert.Equal(HttpStatusCode.BadRequest, weak.StatusCode);
+            Assert.Contains("password_rejected", await weak.Content.ReadAsStringAsync());
         }
 
-        using (var forgotResponse = await Client.PostAsJsonAsync(
-            "/api/auth/forgot-password",
-            new { email }))
-        {
-            Assert.Equal(HttpStatusCode.OK, forgotResponse.StatusCode);
-        }
-
-        var html = WebUtility.HtmlDecode(_emailService.LastHtmlBody);
-        var linkMatch = Regex.Match(html, "href=\"([^\"]+/reset-password[^\"]+)\"");
-
-        Assert.True(linkMatch.Success, "Password reset link not found.");
-
-        var url = new Uri(linkMatch.Groups[1].Value);
-        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(url.Query);
-
-        var userId = query["userId"].ToString();
-        var token = query["token"].ToString();
-
-        using var resetResponse = await Client.PostAsJsonAsync(
-            "/api/auth/reset-password",
-            new
-            {
-                userId,
-                token,
-                newPassword = "weakpassword123",
-                confirmPassword = "weakpassword123"
-            });
-
-        Assert.Equal(HttpStatusCode.BadRequest, resetResponse.StatusCode);
-
-        using var originalLogin = await Client.PostAsJsonAsync(
-            "/api/auth/login",
-            new { email, password = "OriginalPass!2026" });
-
-        Assert.Equal(HttpStatusCode.OK, originalLogin.StatusCode);
+        using var strong = await Reset(email, code, "Strong1!");
+        Assert.Equal(HttpStatusCode.OK, strong.StatusCode);
     }
 
     [Fact]
     public async Task PasswordRecovery_EmailFailure_DoesNotExposeAccount()
     {
-        var email = $"smtp-failure-{Guid.NewGuid():N}@example.invalid";
-        var unknownEmail = $"unknown-{Guid.NewGuid():N}@example.invalid";
-
-        using (var scope = Factory.Services.CreateScope())
-        {
-            var userManager = scope.ServiceProvider.GetRequiredService<
-                Microsoft.AspNetCore.Identity.UserManager<User>>();
-
-            var user = new User
-            {
-                UserName = email,
-                Email = email,
-                FullName = "SMTP Failure Test User",
-                EmailConfirmed = true,
-                IsActive = true
-            };
-
-            var created = await userManager.CreateAsync(
-                user, "OriginalPass!2026");
-
-            Assert.True(
-                created.Succeeded,
-                string.Join("; ", created.Errors.Select(e => e.Description)));
-        }
-
-        using var unknownResponse = await Client.PostAsJsonAsync(
-            "/api/auth/forgot-password",
-            new { email = unknownEmail });
-
-        Assert.Equal(HttpStatusCode.OK, unknownResponse.StatusCode);
-
-        var unknownBody = await unknownResponse.Content.ReadAsStringAsync();
-
+        var (_, email) = await CreateAccountAsync();
+        using var unknownResponse = await Forgot($"unknown-{Guid.NewGuid():N}@example.invalid");
         _emailService.FailNextSends = 1;
-
-        using var failedDeliveryResponse = await Client.PostAsJsonAsync(
-            "/api/auth/forgot-password",
-            new { email });
+        using var failedDeliveryResponse = await Forgot(email);
 
         Assert.Equal(HttpStatusCode.OK, failedDeliveryResponse.StatusCode);
-
-        var failedDeliveryBody =
-            await failedDeliveryResponse.Content.ReadAsStringAsync();
-
-        Assert.Equal(unknownBody, failedDeliveryBody);
+        Assert.Equal(await ComparableAsync(unknownResponse), await ComparableAsync(failedDeliveryResponse));
         Assert.Equal(0, _emailService.SuccessfulSendCount);
         Assert.Equal(0, _emailService.FailNextSends);
     }
+
+    private Task<HttpResponseMessage> Forgot(string email) =>
+        Client.PostAsJsonAsync("/api/auth/forgot-password", new { email });
+
+    private Task<HttpResponseMessage> Login(string email, string password) =>
+        Client.PostAsJsonAsync("/api/auth/login", new { email, password });
+
+    private Task<HttpResponseMessage> Reset(string email, string code, string newPassword) =>
+        Client.PostAsJsonAsync("/api/auth/reset-password", new { email, code, newPassword, confirmPassword = newPassword });
 
     [Fact]
     public async Task Account_Context_Uses_Active_Memberships_And_Revocation_Invalidates_Issued_Tokens()

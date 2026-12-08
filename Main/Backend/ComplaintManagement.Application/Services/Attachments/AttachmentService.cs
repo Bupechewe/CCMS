@@ -156,6 +156,8 @@ public sealed class AttachmentService(
     {
         var access = await GetPublicAccessAsync(reference, ctx, db, ct);
         if (access.Error is not null) return access.Error;
+        if (await OrganizationSuspension.IsSuspendedAsync(db, access.Complaint!.OrganizationId, ct))
+            return OrganizationSuspension.ReadOnlyRefusal();
         var formResult = await readFile(ct);
         if (formResult.Error is not null) return formResult.Error;
         var file = formResult.File!;
@@ -224,6 +226,8 @@ public sealed class AttachmentService(
     {
         var access = await GetPublicAccessAsync(reference, ctx, db, ct);
         if (access.Error is not null) return access.Error;
+        if (await OrganizationSuspension.IsSuspendedAsync(db, access.Complaint!.OrganizationId, ct))
+            return OrganizationSuspension.ReadOnlyRefusal();
         var attachment = await db.ComplaintAttachments.FirstOrDefaultAsync(a =>
             a.Id == attachmentId && a.ComplaintId == access.Complaint!.Id &&
             a.OrganizationId == access.Complaint.OrganizationId && a.Visibility == "Public" && a.DeletedAt == null, ct);

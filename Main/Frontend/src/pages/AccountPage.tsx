@@ -2,8 +2,9 @@ import { Skeleton } from '../components/ui'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import axios from 'axios'
-import { changePassword, getAccountContext, updateProfile } from '../api/auth'
-import { useAuth } from '../stores/auth/useAuth'
+import { getAccountContext, updateProfile } from '../api/auth'
+import { PasswordForm } from '../components/PasswordForm'
+import { BackupCodesPanel } from '../components/BackupCodesPanel'
 import { DashboardHeader, WorkspacePanel } from '../components/WorkspacePanels'
 
 function accountError(error: unknown, fallback: string) {
@@ -15,12 +16,9 @@ function accountError(error: unknown, fallback: string) {
 export default function AccountPage() {
   const profile = useQuery({ queryKey: ['account'], queryFn: getAccountContext })
   const [name, setName] = useState<string>()
-  const [currentPassword, setCurrentPassword] = useState('')
-  const [newPassword, setNewPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  const { signOut } = useAuth()
 
   async function saveName() {
     if (!profile.data) return
@@ -39,22 +37,8 @@ export default function AccountPage() {
     }
   }
 
-  async function savePassword() {
-    setBusy(true)
-    setError('')
-    setMessage('')
-    try {
-      await changePassword(currentPassword, newPassword)
-      signOut()
-    } catch (caught) {
-      setError(accountError(caught, 'Unable to change your password.'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return <div className="workspace">
-    <DashboardHeader title="Account" description="Manage your profile and password." />
+    <DashboardHeader title="Account" description="Manage your profile, password and backup codes." />
     {profile.isPending && <Skeleton label="Loading your profile…" rows={3} />}
     {profile.isError && <p role="alert">Unable to load your profile.</p>}
     {message && <p role="status">{message}</p>}
@@ -70,15 +54,8 @@ export default function AccountPage() {
     </WorkspacePanel>}
     <WorkspacePanel title="Change password">
       <p>Changing your password signs you out on all devices.</p>
-      <form className="setup-form" onSubmit={(event) => { event.preventDefault(); void savePassword() }}>
-        <label htmlFor="current-password">Current password</label>
-        <input id="current-password" type="password" className="form-input" autoComplete="current-password"
-          required maxLength={256} value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
-        <label htmlFor="new-password">New password</label>
-        <input id="new-password" type="password" className="form-input" autoComplete="new-password"
-          required minLength={12} maxLength={256} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
-        <button className="primary-button" disabled={busy}>Change password</button>
-      </form>
+      <PasswordForm />
     </WorkspacePanel>
+    <BackupCodesPanel />
   </div>
 }

@@ -47,5 +47,13 @@ internal static class ApplicationSetup
         builder.Services.AddHostedService<NotificationDeliveryWorker>();
         builder.Services.AddHostedService<SlaEscalationWorker>();
         builder.Services.AddHostedService<IdempotencyCleanupWorker>();
+        builder.Services.AddOptions<SignInSessionOptions>().BindConfiguration("Sessions")
+            .Validate(o => o.RefreshTokenDays is >= 1 and <= 90, "Sessions:RefreshTokenDays must be from 1 to 90.")
+            .Validate(o => o.AbsoluteDays >= o.RefreshTokenDays && o.AbsoluteDays <= 365,
+                "Sessions:AbsoluteDays must be at least Sessions:RefreshTokenDays and at most 365.")
+            .ValidateOnStart();
+        builder.Services.AddHostedService<AccountCleanupWorker>();
+        builder.Services.AddOptions<PlatformAdminOptions>().BindConfiguration("PlatformAdmin");
+        builder.Services.AddHostedService<PlatformAdminStartup>();
     }
 }

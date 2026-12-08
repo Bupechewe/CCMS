@@ -8,7 +8,7 @@ import { clearSubmission, readSubmission } from '../api/submission-receipt'
 import ComplaintAttachments from '../components/ComplaintAttachments'
 import { DashboardHeader, WorkspacePanel } from '../components/WorkspacePanels'
 import { formatWorkspaceDate } from '../components/workspaceDate'
-import { useConfirm } from '../components/ui'
+import { Message, useConfirm } from '../components/ui'
 import { ErrorReference } from '../components/ui/ErrorReference'
 
 export default function PublicComplaintTrackingPage() {
@@ -175,6 +175,10 @@ function ComplaintTracking({ reference, registered, anonymous, signedIn }: {
         {error && <p role="alert" className="workspace-error">{error}</p>}
 
         {timeline && <>
+          {timeline.readOnly && <Message tone="warning">
+            This organization is currently suspended. You can read your complaint and its updates, but nothing new can be
+            sent or uploaded.
+          </Message>}
           <WorkspacePanel title="Complaint status">
             <p className="text-lg font-semibold break-words">{timeline.subject}</p>
             <div><span className="workspace-status">{timeline.status}</span></div>
@@ -201,7 +205,7 @@ function ComplaintTracking({ reference, registered, anonymous, signedIn }: {
               onClick={() => void loadOlder()}>{loadingOlder ? 'Loading older updates…' : 'Load older updates'}</button>}
           </WorkspacePanel>
 
-          <WorkspacePanel title="Send a response">
+          {!timeline.readOnly && <WorkspacePanel title="Send a response">
             <form className="setup-form" onSubmit={(event) => { event.preventDefault(); void sendResponse() }}>
               <label htmlFor="public-response">Additional information</label>
               <textarea id="public-response" value={messageBody} onChange={(event) => setMessageBody(event.target.value)}
@@ -211,10 +215,10 @@ function ComplaintTracking({ reference, registered, anonymous, signedIn }: {
                 {sending ? 'Sending…' : 'Send response'}<Send size={16} aria-hidden="true" />
               </button>
             </form>
-          </WorkspacePanel>
+          </WorkspacePanel>}
 
-          <ComplaintAttachments scope={{ kind: 'public', reference, guestToken }} anonymous={anonymous} />
-          {!registered && <button type="button" className="workspace-secondary"
+          <ComplaintAttachments scope={{ kind: 'public', reference, guestToken }} anonymous={anonymous} readOnly={timeline.readOnly} />
+          {!registered && !timeline.readOnly && <button type="button" className="workspace-secondary"
             disabled={revoking || loading || sending || loadingOlder} onClick={() => void revokeAccess()}>
             {revoking ? 'Revoking…' : 'Revoke tracking credential'}
           </button>}

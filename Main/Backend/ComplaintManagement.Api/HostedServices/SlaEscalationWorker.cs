@@ -1,3 +1,4 @@
+using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Application.Security;
 using ComplaintManagement.Application.Services.Notifications;
@@ -12,20 +13,24 @@ public sealed class SlaEscalationWorker : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IConfiguration _configuration;
     private readonly ILogger<SlaEscalationWorker> _logger;
+    private readonly JobMonitor _jobs;
 
     public SlaEscalationWorker(
         IServiceScopeFactory scopeFactory,
         IConfiguration configuration,
-        ILogger<SlaEscalationWorker> logger)
+        ILogger<SlaEscalationWorker> logger,
+        JobMonitor jobs)
     {
         _scopeFactory = scopeFactory;
         _configuration = configuration;
         _logger = logger;
+        _jobs = jobs;
     }
 
     protected override async Task ExecuteAsync(
         CancellationToken stoppingToken)
     {
+        _jobs.Configured(JobMonitor.DeadlineAlerts, _configuration.GetValue<bool>("SlaEscalation:Enabled"));
         if (!_configuration.GetValue<bool>("SlaEscalation:Enabled"))
         {
             _logger.LogInformation(
@@ -38,6 +43,7 @@ public sealed class SlaEscalationWorker : BackgroundService
             try
             {
                 await ProcessPendingOnceAsync(stoppingToken);
+                _jobs.Ran(JobMonitor.DeadlineAlerts, true);
             }
             catch (OperationCanceledException)
                 when (stoppingToken.IsCancellationRequested)
@@ -46,6 +52,7 @@ public sealed class SlaEscalationWorker : BackgroundService
             }
             catch (Exception)
             {
+                _jobs.Ran(JobMonitor.DeadlineAlerts, false);
                 _logger.LogError(
                     "SLA escalation processing failed; will retry.");
             }
@@ -100,6 +107,8 @@ public sealed class SlaEscalationWorker : BackgroundService
                      !db.ComplaintSlaEscalations.Any(e =>
                          e.ComplaintSlaId == s.Id &&
                          e.DeadlineType == "Resolution")))
+                // Deadline alerts of a suspended organization wait until it is restored.
+                .Where(s => !db.Organizations.Any(o => o.Id == s.OrganizationId && o.SuspendedAt != null))
                 .OrderBy(s => s.Id)
                 .Select(s => s.Id)
                 .Take(20)
@@ -147,7 +156,7 @@ public sealed class SlaEscalationWorker : BackgroundService
                 $"SELECT * FROM [ComplaintSlas] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {cycleId}")
             .SingleOrDefaultAsync(ct);
 
-        if (cycle is null)
+        if (cycle is null || await OrganizationSuspension.IsSuspendedAsync(db, cycle.OrganizationId, ct))
             return;
 
         var now = DateTime.UtcNow;

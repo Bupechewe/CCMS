@@ -16,6 +16,9 @@ public sealed class RequestContext
     public bool HasAuthorizationHeader { get; init; }
     /// <summary>The Idempotency-Key header, or null when the caller sent none.</summary>
     public string? IdempotencyKey { get; init; }
+    /// <summary>Where the request came from, for the audit record.</summary>
+    public string? IpAddress { get; init; }
+    public string? CorrelationId { get; init; }
     public IDictionary<string, string> ResponseHeaders { get; } = new Dictionary<string, string>();
 
     public void NoStore() => ResponseHeaders["Cache-Control"] = "private, no-store";

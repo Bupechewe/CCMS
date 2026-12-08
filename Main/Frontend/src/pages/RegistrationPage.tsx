@@ -7,6 +7,7 @@ import { useForm } from 'react-hook-form'
 import { Link, Navigate, useLocation } from 'react-router'
 import { z } from 'zod'
 import '../config/validation'
+import { passwordSchema } from '../config/password'
 import { useAuth } from '../stores/auth/useAuth'
 import { entryDestination, getPendingInvitation, rememberRegistrationDestination } from '../features/auth/entry-continuation'
 import { PublicHomeLink } from './PublicEntryPages'
@@ -16,14 +17,7 @@ const registrationSchema = z
   .object({
     fullName: z.string().trim().min(1, 'Enter your full name.').max(200, 'Use no more than 200 characters.'),
     email: z.email('Enter a valid email address.').max(320, 'Use no more than 320 characters.'),
-    password: z
-      .string()
-      .min(12, 'Use at least 12 characters.')
-      .max(128, 'Use no more than 128 characters.')
-      .regex(/[A-Z]/, 'Include an uppercase letter.')
-      .regex(/[a-z]/, 'Include a lowercase letter.')
-      .regex(/[0-9]/, 'Include a number.')
-      .regex(/[^a-zA-Z0-9]/, 'Include a special character.'),
+    password: passwordSchema,
     confirmPassword: z.string().min(1, 'Confirm your password.'),
   })
   .refine((values) => values.password === values.confirmPassword, {

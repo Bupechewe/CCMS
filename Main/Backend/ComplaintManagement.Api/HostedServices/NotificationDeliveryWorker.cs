@@ -1,3 +1,5 @@
+using ComplaintManagement.Application.Security;
+using ComplaintManagement.Application.Common;
 using System.Text.Encodings.Web;
 using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Application.Interfaces;
@@ -18,6 +20,7 @@ public sealed class NotificationDeliveryWorker : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IConfiguration _configuration;
     private readonly ILogger<NotificationDeliveryWorker> _logger;
+    private readonly JobMonitor _jobs;
 
     // "NotificationDelivery:MaxAttempts", kept between 1 and 10 so a bad setting cannot retry for ever.
     private int MaxAttempts => Math.Clamp(
@@ -26,15 +29,18 @@ public sealed class NotificationDeliveryWorker : BackgroundService
     public NotificationDeliveryWorker(
         IServiceScopeFactory scopeFactory,
         IConfiguration configuration,
-        ILogger<NotificationDeliveryWorker> logger)
+        ILogger<NotificationDeliveryWorker> logger,
+        JobMonitor jobs)
     {
         _scopeFactory = scopeFactory;
         _configuration = configuration;
         _logger = logger;
+        _jobs = jobs;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        _jobs.Configured(JobMonitor.NotificationDelivery, _configuration.GetValue<bool>("NotificationDelivery:Enabled"));
         if (!_configuration.GetValue<bool>("NotificationDelivery:Enabled"))
         {
             _logger.LogInformation(
@@ -49,6 +55,7 @@ public sealed class NotificationDeliveryWorker : BackgroundService
             try
             {
                 await ProcessBatchAsync(stoppingToken);
+                _jobs.Ran(JobMonitor.NotificationDelivery, true);
             }
             catch (OperationCanceledException)
                 when (stoppingToken.IsCancellationRequested)
@@ -57,6 +64,7 @@ public sealed class NotificationDeliveryWorker : BackgroundService
             }
             catch (Exception)
             {
+                _jobs.Ran(JobMonitor.NotificationDelivery, false);
                 // Never log SMTP credentials, message bodies or exception text.
                 _logger.LogError(
                     "Notification batch processing failed. Will retry.");
@@ -101,6 +109,11 @@ public sealed class NotificationDeliveryWorker : BackgroundService
                     n.NextAttemptAt <= now &&
                     (n.LeaseExpiresAt == null ||
                      n.LeaseExpiresAt <= now))
+                // Staff emails of a suspended organization wait; a complainant's own emails still go.
+                .Where(n =>
+                    !db.Organizations.Any(o => o.Id == n.OrganizationId && o.SuspendedAt != null) ||
+                    db.Complaints.Any(c => c.Id == n.ComplaintId && c.OrganizationId == n.OrganizationId &&
+                        c.SubmittedByUserId == n.RecipientUserId))
                 .OrderBy(n => n.NextAttemptAt)
                 .ThenBy(n => n.Id)
                 .Select(n => n.Id)
@@ -174,6 +187,20 @@ public sealed class NotificationDeliveryWorker : BackgroundService
         {
             await MarkTerminalAsync(
                 db, id, token, "UnsupportedEvent", ct);
+            return;
+        }
+
+        // Suspended since it was selected: put it back untouched, to be sent after the organization is restored.
+        if (await OrganizationSuspension.IsSuspendedAsync(db, message.OrganizationId, ct) &&
+            !await db.Complaints.AnyAsync(c => c.Id == message.ComplaintId && c.OrganizationId == message.OrganizationId &&
+                c.SubmittedByUserId == message.RecipientUserId, ct))
+        {
+            await db.NotificationOutboxMessages
+                .Where(n => n.Id == id && n.LeaseToken == token)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(n => n.AttemptCount, n => n.AttemptCount - 1)
+                    .SetProperty(n => n.LeaseToken, (Guid?)null)
+                    .SetProperty(n => n.LeaseExpiresAt, (DateTime?)null), ct);
             return;
         }
 

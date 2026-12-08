@@ -208,7 +208,8 @@ public sealed class InvitationService(IApplicationDbContext db, IEmailService em
         var errors = AcceptOrganizationInvitationRequestValidator.Instance.Check(request);
         if (errors.Count > 0) return ServiceResults.ValidationProblem(errors);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
-        if (user is null || !user.IsActive || !user.EmailConfirmed) return ServiceResults.Forbid();
+        // A platform administration account never belongs to an organization.
+        if (user is null || !user.IsActive || !user.EmailConfirmed || user.IsPlatformAccount) return ServiceResults.Forbid();
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var now = DateTime.UtcNow;
