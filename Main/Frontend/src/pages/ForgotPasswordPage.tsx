@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, ClipboardList, Mail } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router'
 import { z } from 'zod'
+import '../config/validation'
 import { forgotPassword, resendVerification } from '../api/auth'
 
 const schema = z.object({

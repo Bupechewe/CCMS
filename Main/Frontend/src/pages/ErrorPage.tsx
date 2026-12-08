@@ -1,5 +1,6 @@
 import { ArrowLeft, CircleAlert, LockKeyhole, LogIn, SearchX, ServerCrash } from 'lucide-react'
 import { usePageTitle } from '../components/ui/usePageTitle'
+import { ErrorReference } from '../components/ui/ErrorReference'
 import { Link } from 'react-router'
 
 export type ErrorKind = 'not-found' | 'access-denied' | 'general-error' | 'server-error' | 'session-expired'
@@ -8,12 +9,14 @@ interface Props {
   kind?: ErrorKind
   title?: string
   message?: string
+  reference?: string
 }
 
 export default function ErrorPage({
   kind = 'general-error',
   title,
   message,
+  reference,
 }: Props) {
     const content = {
     'not-found': {
@@ -55,6 +58,7 @@ export default function ErrorPage({
         </div>
         <h1 className="mt-5 text-2xl font-bold text-slate-900">{title ?? content.defaultTitle}</h1>
         <p className="mt-3 text-sm leading-6 text-slate-600">{message ?? content.defaultMessage}</p>
+        <ErrorReference value={reference} />
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           {kind === 'session-expired'
             ? <Link to="/login" className="primary-button"><LogIn size={17} aria-hidden="true" />Sign in</Link>

@@ -3,7 +3,6 @@ using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Domain.Entities;
 using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Infrastructure.Email;
-using System.ComponentModel.DataAnnotations;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Cryptography;
 using System.Security.Claims;
@@ -61,7 +60,4 @@ internal static class ControllerHelpers
 
     internal static bool TryGetUserId(ClaimsPrincipal principal, out int userId) =>
         ServiceHelpers.TryGetUserId(principal, out userId);
-
-    internal static Dictionary<string, string[]> Validate<T>(T request) where T : class =>
-        ServiceHelpers.Validate(request);
 }

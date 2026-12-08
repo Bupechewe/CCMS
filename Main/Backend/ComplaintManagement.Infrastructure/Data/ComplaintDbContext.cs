@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +7,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 namespace ComplaintManagement.Infrastructure.Data;
 
 public class ComplaintDbContext
-    : IdentityDbContext<User, IdentityRole<int>, int>, IApplicationDbContext
+    : IdentityDbContext<User, IdentityRole<int>, int>, IApplicationDbContext, IDataProtectionKeyContext
 {
     public ComplaintDbContext(
         DbContextOptions<ComplaintDbContext> options)
@@ -15,6 +16,9 @@ public class ComplaintDbContext
     }
 
     public DbSet<Organization> Organizations => Set<Organization>();
+
+    // Used only when DataProtection:KeyStore is "Database".
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<ComplaintCategory> ComplaintCategories
         => Set<ComplaintCategory>();
 
@@ -64,9 +68,35 @@ public class ComplaintDbContext
         => Set<ComplaintClassificationHistory>();
 
 
+    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+
+    public DbSet<AccountAuditEvent> AccountAuditEvents => Set<AccountAuditEvent>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<IdempotencyRecord>(entity =>
+        {
+            entity.Property(r => r.Scope).HasMaxLength(100).IsRequired();
+            entity.Property(r => r.KeyHash).HasMaxLength(64).IsRequired();
+            entity.Property(r => r.RequestHash).HasMaxLength(64).IsRequired();
+            entity.Property(r => r.Location).HasMaxLength(500);
+            entity.Property(r => r.ProtectedResponse).IsRequired();
+            // The database, not the code, guarantees that a key completes only once.
+            entity.HasIndex(r => new { r.Scope, r.KeyHash }).IsUnique();
+            entity.HasIndex(r => r.ExpiresAt);
+        });
+
+        modelBuilder.Entity<AccountAuditEvent>(entity =>
+        {
+            entity.Property(a => a.EventType).HasMaxLength(50).IsRequired();
+            entity.Property(a => a.IpAddress).HasMaxLength(45);
+            entity.Property(a => a.CorrelationId).HasMaxLength(64);
+            entity.HasIndex(a => new { a.UserId, a.OccurredAt });
+            entity.HasIndex(a => a.OccurredAt);
+            entity.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         // BE-12: Organization-scoped SLA configuration.
         modelBuilder.Entity<OrganizationSlaPolicy>(entity =>

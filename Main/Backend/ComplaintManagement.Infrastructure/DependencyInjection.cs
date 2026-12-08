@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Infrastructure.Attachments;
 using ComplaintManagement.Infrastructure.Data;
@@ -15,10 +16,18 @@ public static class DependencyInjection
     /// </summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString)
     {
-        services.AddDbContext<ComplaintDbContext>(options => options.UseSqlServer(connectionString));
+        services.AddDbContext<ComplaintDbContext>((provider, options) => options.UseSqlServer(connectionString,
+            sql => sql.CommandTimeout(CommandTimeoutSeconds(provider.GetRequiredService<IConfiguration>()))));
         services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ComplaintDbContext>());
         services.AddTransient<IEmailService, MailKitEmailService>();
         services.AddSingleton<IAttachmentStorage, LocalAttachmentStorage>();
         return services;
     }
+
+    public const int DefaultCommandTimeoutSeconds = 30;
+
+    /// <summary>"Database:CommandTimeoutSeconds". Missing or not positive keeps the default.</summary>
+    private static int CommandTimeoutSeconds(IConfiguration configuration) =>
+        configuration.GetValue<int?>("Database:CommandTimeoutSeconds") is > 0 and var seconds
+            ? seconds : DefaultCommandTimeoutSeconds;
 }

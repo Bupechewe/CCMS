@@ -1,4 +1,5 @@
 import { apiClient } from './client'
+import { withRetryKey } from './retry-key'
 
 export interface PublicListItem {
   id: number
@@ -109,11 +110,11 @@ export async function submitPublicComplaint(
   request: SubmitPublicComplaintRequest,
   mode: SubmissionMode,
 ): Promise<PublicSubmissionResult> {
-  const response = await apiClient.post<PublicSubmissionResult>(
+  const response = await withRetryKey(['complaint', slug, mode, request], (retry) => apiClient.post<PublicSubmissionResult>(
     `/public/organizations/${encodeURIComponent(slug)}/complaints`,
     { ...request, submissionMode: mode },
-    mode === 'registered' ? undefined : { headers: { Authorization: false } },
-  )
+    { headers: mode === 'registered' ? retry : { ...retry, Authorization: false } },
+  ))
   return response.data
 }
 
@@ -132,11 +133,11 @@ export async function sendPublicMessage(
   body: string,
   guestAccessToken?: string,
 ): Promise<PublicComplaintMessage> {
-  const response = await apiClient.post<PublicComplaintMessage>(
+  const response = await withRetryKey(['public-message', reference, body], (retry) => apiClient.post<PublicComplaintMessage>(
     `/public/complaints/${encodeURIComponent(reference)}/messages`,
     { body, messageType: 'ComplainantResponse' },
-    { headers: publicComplaintHeaders(guestAccessToken) },
-  )
+    { headers: { ...publicComplaintHeaders(guestAccessToken), ...retry } },
+  ))
   return response.data
 }
 

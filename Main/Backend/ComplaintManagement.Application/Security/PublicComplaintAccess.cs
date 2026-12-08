@@ -39,6 +39,12 @@ public static class PublicComplaintAccess
                 a.TokenHash == hash && a.RevokedAt == null && a.ExpiresAt > now));
     }
 
+    /// <summary>Owns retry keys: the signed-in account, or else the tracking credential.</summary>
+    public static string RetryScope(RequestContext context) =>
+        context.User.Identity?.IsAuthenticated == true
+            ? $"user:{context.User.FindFirstValue("sub")}"
+            : $"guest:{HashToken(context.GuestAccessToken!)}";
+
     public static string StatusLabel(string? stage, bool initial, DateTime? resolvedAt = null,
         DateTime? closedAt = null, string? legacyStatus = null) => stage switch
     {

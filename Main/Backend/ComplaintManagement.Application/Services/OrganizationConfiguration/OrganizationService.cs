@@ -1,4 +1,5 @@
-﻿using ComplaintManagement.Application.Common;
+﻿using ComplaintManagement.Application.Validators;
+using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Application.DTOs;
 using ComplaintManagement.Application.Interfaces;
@@ -65,7 +66,7 @@ public sealed class OrganizationService(IApplicationDbContext db) : IOrganizatio
         if (!TryGetUserId(ctx.User, out var userId))
             return ServiceResults.Unauthorized();
 
-        var errors = Validate(request);
+        var errors = CreateOrganizationRequestValidator.Instance.Check(request);
         if (errors.Count > 0)
             return ServiceResults.ValidationProblem(errors);
 

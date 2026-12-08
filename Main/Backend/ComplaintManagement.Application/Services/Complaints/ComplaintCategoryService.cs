@@ -1,4 +1,5 @@
-﻿using ComplaintManagement.Application.Common;
+﻿using ComplaintManagement.Application.Validators;
+using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Application.Security;
@@ -6,7 +7,6 @@ using ComplaintManagement.Domain.Entities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
-using System.Text.RegularExpressions;
 using static ComplaintManagement.Application.Common.ServiceHelpers;
 
 namespace ComplaintManagement.Application.Services.Complaints;
@@ -215,23 +215,9 @@ public sealed class ComplaintCategoryService(IApplicationDbContext db) : ICompla
         code = request.Code?.Trim().ToUpperInvariant() ?? "";
         description = request.Description?.Trim();
 
-        if (name.Length is < 1 or > 150)
-            return ServiceResults.BadRequest(new
-            {
-                message = "Category name must contain 1 to 150 characters."
-            });
-
-        if (!Regex.IsMatch(code, @"\A[A-Z0-9][A-Z0-9_-]{0,49}\z"))
-            return ServiceResults.BadRequest(new
-            {
-                message = "Category code must contain 1 to 50 uppercase letters, numbers, hyphens or underscores."
-            });
-
-        if (description?.Length > 1000)
-            return ServiceResults.BadRequest(new
-            {
-                message = "Description cannot exceed 1000 characters."
-            });
+        var errors = CategoryRequestValidator.Instance.Check(request);
+        if (errors.Count > 0)
+            return ServiceResults.BadRequest(new { message = errors.Values.First()[0], errors });
 
         if (description?.Length == 0)
             description = null;

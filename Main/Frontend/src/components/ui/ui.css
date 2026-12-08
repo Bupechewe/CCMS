@@ -77,6 +77,7 @@
 .ui-toast-error { background: var(--color-danger-tint); color: var(--color-danger); border: 1px solid #ddb4b4; }
 .ui-toast-close { min-width: 2rem; min-height: 2rem; border: 0; background: none; color: inherit; font-size: 1.25rem; line-height: 1; cursor: pointer; border-radius: var(--radius-control); }
 .ui-toast-close:focus-visible { outline: 3px solid var(--color-accent); }
+.ui-reference { display: block; margin-top: .25rem; font-size: .75rem; overflow-wrap: anywhere; user-select: all; }
 
 .ui-button[aria-busy="true"]::before { content: ""; width: .875rem; height: .875rem; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: ccms-spin .7s linear infinite; }
 @keyframes ccms-spin { to { transform: rotate(360deg) } }

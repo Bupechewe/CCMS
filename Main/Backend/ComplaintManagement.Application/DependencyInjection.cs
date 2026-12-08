@@ -1,4 +1,6 @@
-﻿using ComplaintManagement.Application.Services.Activity;
+﻿using ComplaintManagement.Application.Services.Accounts;
+using ComplaintManagement.Application.Services.Idempotency;
+using ComplaintManagement.Application.Services.Activity;
 using ComplaintManagement.Application.Services.Attachments;
 using ComplaintManagement.Application.Services.Communication;
 using ComplaintManagement.Application.Services.Complaints;
@@ -39,6 +41,8 @@ public static class DependencyInjection
         services.AddScoped<IPublicComplaintConfigurationService, PublicComplaintConfigurationService>();
         services.AddScoped<IOrganizationReportingService, OrganizationReportingService>();
         services.AddScoped<IAttachmentService, AttachmentService>();
+        services.AddScoped<IIdempotencyService, IdempotencyService>();
+        services.AddScoped<IAccountAudit, AccountAudit>();
         return services;
     }
 }

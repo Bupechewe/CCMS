@@ -1,4 +1,7 @@
-﻿using ComplaintManagement.Application.Common;
+﻿using ComplaintManagement.Application.Services.Idempotency;
+using ComplaintManagement.Application.Mappings;
+using ComplaintManagement.Application.Validators;
+using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Application.DTOs;
 using ComplaintManagement.Application.Interfaces;
@@ -26,16 +29,15 @@ public interface IComplaintService
     Task<ServiceResult> GetOrganizationsComplaintsPriorityHistory(RequestContext ctx, int organizationId, int complaintId, CancellationToken ct);
 }
 
-public sealed class ComplaintService(IApplicationDbContext db) : IComplaintService
+public sealed class ComplaintService(IApplicationDbContext db, IIdempotencyService idempotency) : IComplaintService
 {
     public async Task<ServiceResult> PostOrganizationsComplaints(RequestContext ctx, int organizationId, CreateComplaintRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(ctx.User, out var userId)) return ServiceResults.Unauthorized();
         if (organizationId <= 0) return ServiceResults.BadRequest(new { message = "Invalid organization." });
-        if (request.Subject is null || request.Description is null ||
-            string.IsNullOrWhiteSpace(request.Subject) || string.IsNullOrWhiteSpace(request.Description) ||
-            request.Subject.Trim().Length > 200 || request.Description.Trim().Length > 5000)
-            return ServiceResults.BadRequest(new { message = "Subject (1–200 characters) and description (1–5000 characters) are required." });
+        var textErrors = CreateComplaintRequestValidator.Instance.Check(request);
+        if (textErrors.Count > 0)
+            return ServiceResults.BadRequest(new { message = "Subject (1–200 characters) and description (1–5000 characters) are required.", errors = textErrors });
 
         var membership = await db.OrganizationMemberships
             .AsNoTracking()
@@ -43,67 +45,71 @@ public sealed class ComplaintService(IApplicationDbContext db) : IComplaintServi
                                       m.IsActive && m.Organization.IsActive && m.Organization.AllowRegisteredSubmissions && m.User.IsActive, ct);
         if (membership is null) return ServiceResults.Forbid();
 
-        if (request.CategoryId is <= 0 || request.DepartmentId is <= 0)
-            return ServiceResults.BadRequest(new
-            {
-                message = "CategoryId and DepartmentId must be positive when supplied."
-            });
-
-        if (request.CategoryId is int categoryId &&
-            !await db.ComplaintCategories.AsNoTracking().AnyAsync(
-                c => c.Id == categoryId &&
-                     c.OrganizationId == organizationId &&
-                     c.IsActive, ct))
-            return ServiceResults.BadRequest(new
-            {
-                message = "Selected category is invalid or inactive."
-            });
-
-        if (request.DepartmentId is int departmentId &&
-            !await db.OrganizationDepartments.AsNoTracking().AnyAsync(
-                d => d.Id == departmentId &&
-                     d.OrganizationId == organizationId &&
-                     d.IsActive, ct))
-            return ServiceResults.BadRequest(new
-            {
-                message = "Selected department is invalid or inactive."
-            });
-
-        await using var notificationTransaction = await db.Database.BeginTransactionAsync(ct);
-        var organization = await db.LockOrganizationAsync(organizationId, ct);
-        if (organization is not { IsActive: true, AllowRegisteredSubmissions: true }) return ServiceResults.Forbid();
-        var initialState = await ComplaintWorkflowService.GetInitialStateAsync(db, organizationId, ct);
-
-        var complaint = new Complaint
+        return await idempotency.RunAsync(ctx, $"user:{userId}",
+            new { operation = "complaint", organizationId, request }, async attempt =>
         {
-            OrganizationId = organizationId,
-            PublicReference = GenerateComplaintReference(),
-            CategoryId = request.CategoryId,
-            DepartmentId = request.DepartmentId,
-            SubmittedByUserId = userId,
-            Subject = request.Subject.Trim(),
-            Description = request.Description.Trim(),
-            CurrentState = initialState,
-            Status = initialState.Name,
-            SubmittedAt = DateTime.UtcNow
-        };
+            if (request.CategoryId is <= 0 || request.DepartmentId is <= 0)
+                return ServiceResults.BadRequest(new
+                {
+                    message = "CategoryId and DepartmentId must be positive when supplied."
+                });
 
-        db.Complaints.Add(complaint);
-        await db.SaveChangesAsync(ct);
+            if (request.CategoryId is int categoryId &&
+                !await db.ComplaintCategories.AsNoTracking().AnyAsync(
+                    c => c.Id == categoryId &&
+                         c.OrganizationId == organizationId &&
+                         c.IsActive, ct))
+                return ServiceResults.BadRequest(new
+                {
+                    message = "Selected category is invalid or inactive."
+                });
 
-        await ComplaintNotificationProducer.QueueSubmittedAsync(
-            db, complaint, ct);
+            if (request.DepartmentId is int departmentId &&
+                !await db.OrganizationDepartments.AsNoTracking().AnyAsync(
+                    d => d.Id == departmentId &&
+                         d.OrganizationId == organizationId &&
+                         d.IsActive, ct))
+                return ServiceResults.BadRequest(new
+                {
+                    message = "Selected department is invalid or inactive."
+                });
 
-        await ComplaintManagement.Application.Services.Sla.ComplaintSlaService
-            .QueueInitialCycleAsync(db, complaint, ct);
+            await using var notificationTransaction = await db.Database.BeginTransactionAsync(ct);
+            var organization = await db.LockOrganizationAsync(organizationId, ct);
+            if (organization is not { IsActive: true, AllowRegisteredSubmissions: true }) return ServiceResults.Forbid();
+            var initialState = await ComplaintWorkflowService.GetInitialStateAsync(db, organizationId, ct);
 
-        await db.SaveChangesAsync(ct);
-        await notificationTransaction.CommitAsync(ct);
+            var complaint = new Complaint
+            {
+                OrganizationId = organizationId,
+                PublicReference = GenerateComplaintReference(),
+                CategoryId = request.CategoryId,
+                DepartmentId = request.DepartmentId,
+                SubmittedByUserId = userId,
+                Subject = request.Subject.Trim(),
+                Description = request.Description.Trim(),
+                CurrentState = initialState,
+                Status = initialState.Name,
+                SubmittedAt = DateTime.UtcNow
+            };
 
-        return ServiceResults.Created($"/api/organizations/{organizationId}/complaints/{complaint.Id}",
-            new { complaint.Id, complaint.PublicReference, complaint.OrganizationId,
-                complaint.CategoryId, complaint.DepartmentId,
-                complaint.Subject, complaint.Status, complaint.SubmittedAt });
+            db.Complaints.Add(complaint);
+            await db.SaveChangesAsync(ct);
+
+            await ComplaintNotificationProducer.QueueSubmittedAsync(
+                db, complaint, ct);
+
+            await ComplaintManagement.Application.Services.Sla.ComplaintSlaService
+                .QueueInitialCycleAsync(db, complaint, ct);
+
+            await db.SaveChangesAsync(ct);
+            var location = $"/api/organizations/{organizationId}/complaints/{complaint.Id}";
+            var created = complaint.ToCreatedResponse();
+            await attempt.SaveAsync(201, location, created, ct);
+            await notificationTransaction.CommitAsync(ct);
+
+            return ServiceResults.Created(location, created);
+        }, ct);
     }
 
     public async Task<ServiceResult> GetOrganizationsComplaints(RequestContext ctx, int organizationId, int? page, int? pageSize, CancellationToken ct)
@@ -206,7 +212,9 @@ public sealed class ComplaintService(IApplicationDbContext db) : IComplaintServi
         if (membership is null) return ServiceResults.Forbid();
         if (!OrganizationRolePermissions.HasPermission(membership.Role, OrganizationPermission.ManageAssignments))
             return ServiceResults.Forbid();
-        if (request.Reason?.Length > 500) return ServiceResults.BadRequest(new { message = "Assignment reason cannot exceed 500 characters." });
+        var assignmentErrors = UpdateComplaintAssignmentRequestValidator.Instance.Check(request);
+        if (assignmentErrors.Count > 0)
+            return ServiceResults.BadRequest(new { message = "Assignment reason cannot exceed 500 characters.", errors = assignmentErrors });
 
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
         var complaint = await db.Complaints.FromSql(
@@ -288,10 +296,9 @@ public sealed class ComplaintService(IApplicationDbContext db) : IComplaintServi
         if (membership is null) return ServiceResults.Forbid();
         if (!OrganizationRolePermissions.HasPermission(membership.Role, OrganizationPermission.TransitionComplaints))
             return ServiceResults.Forbid();
-        if (request.TargetStateId is <= 0 ||
-            (request.TargetStateId is null && (string.IsNullOrWhiteSpace(request.Status) || request.Status.Trim().Length > 100)) ||
-            request.Reason?.Length > 500 || request.ResolutionSummary?.Length > 4000)
-            return ServiceResults.BadRequest(new { message = "The target state, reason, or resolution summary is invalid." });
+        var statusErrors = UpdateComplaintStatusRequestValidator.Instance.Check(request);
+        if (statusErrors.Count > 0)
+            return ServiceResults.BadRequest(new { message = "The target state, reason, or resolution summary is invalid.", errors = statusErrors });
 
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
         var complaintQuery = db.Complaints.FromSql(
@@ -416,8 +423,10 @@ public sealed class ComplaintService(IApplicationDbContext db) : IComplaintServi
             m.OrganizationId == organizationId && m.UserId == userId && m.IsActive && m.Organization.IsActive && m.User.IsActive, ct);
         if (membership is null) return ServiceResults.Forbid();
         if (!OrganizationRolePermissions.HasPermission(membership.Role, OrganizationPermission.ManageComplaintPriority)) return ServiceResults.Forbid();
-        if (!ComplaintPriority.TryNormalize(request.Priority, out var priority) || request.Reason?.Length > 500)
-            return ServiceResults.BadRequest(new { message = "Select a valid priority and keep the reason within 500 characters." });
+        var priorityErrors = UpdateComplaintPriorityRequestValidator.Instance.Check(request);
+        if (priorityErrors.Count > 0)
+            return ServiceResults.BadRequest(new { message = "Select a valid priority and keep the reason within 500 characters.", errors = priorityErrors });
+        ComplaintPriority.TryNormalize(request.Priority, out var priority);
 
         var priorityIsActive = await db.OrganizationPriorityOptions
             .Where(option => option.OrganizationId == organizationId && option.Priority == priority)

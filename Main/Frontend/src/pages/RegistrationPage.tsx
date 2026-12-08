@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, ClipboardList, LockKeyhole, Mail, UserRound } fr
 import { useForm } from 'react-hook-form'
 import { Link, Navigate, useLocation } from 'react-router'
 import { z } from 'zod'
+import '../config/validation'
 import { useAuth } from '../stores/auth/useAuth'
 import { entryDestination, getPendingInvitation, rememberRegistrationDestination } from '../features/auth/entry-continuation'
 import { PublicHomeLink } from './PublicEntryPages'

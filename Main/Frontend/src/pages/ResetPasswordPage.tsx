@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, ClipboardList, LockKeyhole } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { Link, useSearchParams } from 'react-router'
 import { z } from 'zod'
+import '../config/validation'
 import { resetPassword } from '../api/auth'
 
 const schema = z

@@ -1,4 +1,6 @@
-﻿using ComplaintManagement.Application.Common;
+﻿using ComplaintManagement.Application.Mappings;
+using ComplaintManagement.Application.Validators;
+using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Application.Security;
@@ -39,7 +41,7 @@ public sealed class OrganizationSlaPolicyService(IApplicationDbContext db) : IOr
             {
                 message = "No SLA policy configured."
             })
-            : ServiceResults.Ok(ToResponse(policy));
+            : ServiceResults.Ok(policy.ToResponse());
     }
 
     public async Task<ServiceResult> UpsertAsync(RequestContext ctx, int organizationId, UpdateSlaPolicyRequest request, CancellationToken ct)
@@ -48,18 +50,16 @@ public sealed class OrganizationSlaPolicyService(IApplicationDbContext db) : IOr
                 organizationId, ctx.User, db, ct))
             return ServiceResults.Forbid();
 
-        if (request.ResponseTargetMinutes < 1 ||
-            request.ResponseTargetMinutes > MaximumTargetMinutes ||
-            request.ResolutionTargetMinutes <
-                request.ResponseTargetMinutes ||
-            request.ResolutionTargetMinutes > MaximumTargetMinutes)
+        var errors = UpdateSlaPolicyRequestValidator.Instance.Check(request);
+        if (errors.Count > 0)
         {
             return ServiceResults.BadRequest(new
             {
                 message =
                     "Response target must be 1–525600 minutes; " +
                     "resolution target must be at least the response " +
-                    "target and no more than 525600 minutes."
+                    "target and no more than 525600 minutes.",
+                errors
             });
         }
 
@@ -72,6 +72,10 @@ public sealed class OrganizationSlaPolicyService(IApplicationDbContext db) : IOr
                 p => p.OrganizationId == organizationId, ct);
 
         var now = DateTime.UtcNow;
+        var changed = policy is null || policy.IsActive != request.IsActive ||
+            policy.ResponseTargetMinutes != request.ResponseTargetMinutes ||
+            policy.ResolutionTargetMinutes != request.ResolutionTargetMinutes;
+        var eventType = policy is null ? "SlaPolicyCreated" : "SlaPolicyUpdated";
 
         if (policy is null)
         {
@@ -91,13 +95,21 @@ public sealed class OrganizationSlaPolicyService(IApplicationDbContext db) : IOr
             request.ResolutionTargetMinutes;
         policy.UpdatedAt = now;
 
+        // Saving the same values again is not a change, so it leaves no audit entry.
+        if (changed && TryGetUserId(ctx.User, out var actorUserId))
+        {
+            db.OrganizationAuditEvents.Add(new OrganizationAuditEvent
+            {
+                OrganizationId = organizationId, ActorUserId = actorUserId,
+                EventType = eventType, OccurredAt = now
+            });
+        }
+
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
-        return ServiceResults.Ok(ToResponse(policy));
+        return ServiceResults.Ok(policy.ToResponse());
     }
-
-    private const int MaximumTargetMinutes = 525600;
 
     private static async Task<bool> CanManageAsync(
         int organizationId,
@@ -125,17 +137,4 @@ public sealed class OrganizationSlaPolicyService(IApplicationDbContext db) : IOr
         return OrganizationRolePermissions.HasPermission(
             role, OrganizationPermission.ManageSlaPolicies);
     }
-
-    private static object ToResponse(OrganizationSlaPolicy policy) =>
-        new
-        {
-            policy.Id,
-            policy.OrganizationId,
-            policy.IsActive,
-            policy.ResponseTargetMinutes,
-            policy.ResolutionTargetMinutes,
-            TimeBasis = "UTC calendar minutes",
-            policy.CreatedAt,
-            policy.UpdatedAt
-        };
 }
