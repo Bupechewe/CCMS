@@ -15,6 +15,7 @@ import {
   type SubmissionMode,
 } from '../api/public-complaints'
 import { rememberSubmission } from '../api/submission-receipt'
+import { ErrorReference } from '../components/ui/ErrorReference'
 
 export default function PublicComplaintPortalPage() {
   const { slug = '' } = useParams()
@@ -30,6 +31,7 @@ function PublicComplaintForm({ slug }: { slug: string }) {
   const [departments, setDepartments] = useState<PublicListItem[]>([])
   const [configurationError, setConfigurationError] = useState<string | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<unknown>()
   const [submitting, setSubmitting] = useState(false)
   const [subject, setSubject] = useState('')
   const [description, setDescription] = useState('')
@@ -72,6 +74,7 @@ function PublicComplaintForm({ slug }: { slug: string }) {
   async function submit() {
     if (!mode) return
     setServerError(null)
+    setFailure(undefined)
     setSubmitting(true)
 
     try {
@@ -86,6 +89,7 @@ function PublicComplaintForm({ slug }: { slug: string }) {
 
       void navigate(`/public/complaints/${encodeURIComponent(result.reference)}/confirmation`)
     } catch (error) {
+      setFailure(error)
       if (axios.isAxiosError(error) && error.response?.status === 400) {
         const data = error.response.data as { message?: string } | undefined
         setServerError(data?.message ?? 'Please review the complaint information.')
@@ -200,7 +204,7 @@ function PublicComplaintForm({ slug }: { slug: string }) {
             </div>
           </div>
 
-          {serverError && <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{serverError}</div>}
+          {serverError && <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{serverError}<ErrorReference error={failure} /></div>}
           <button type="button" onClick={trySubmit} disabled={!canSubmit || submitting} className="primary-button mt-6 w-full sm:w-auto">{submitting ? 'Submitting...' : 'Submit complaint'} {!submitting && <ArrowRight size={17} aria-hidden="true" />}</button>
         </section>
       </div>

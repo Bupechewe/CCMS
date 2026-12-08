@@ -2,7 +2,8 @@ import { createContext, useContext } from 'react'
 
 export interface Toaster {
   success: (message: string) => void
-  error: (message: string) => void
+  /** reference is shown under the message so it can be quoted when asking for help. */
+  error: (message: string, reference?: string) => void
 }
 
 /** Without a provider (a bare component test) toasts are dropped. */

@@ -1,4 +1,5 @@
 import { apiClient } from './client'
+import { withRetryKey } from './retry-key'
 import type { PriorityLevel } from './organization-profile'
 
 export interface ComplaintMessage {
@@ -54,10 +55,12 @@ export async function createComplaintMessage(
   body: string,
   messageType: 'PublicReply' | 'InternalNote' | 'ComplainantResponse',
 ): Promise<ComplaintMessage> {
-  const response = await apiClient.post<ComplaintMessage>(
-    `/organizations/${organizationId}/complaints/${complaintId}/messages`,
-    { body, messageType },
-  )
+  const response = await withRetryKey(['message', organizationId, complaintId, messageType, body], (retry) =>
+    apiClient.post<ComplaintMessage>(
+      `/organizations/${organizationId}/complaints/${complaintId}/messages`,
+      { body, messageType },
+      { headers: retry },
+    ))
   return response.data
 }
 

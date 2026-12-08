@@ -329,7 +329,7 @@ function AppShell() {
         </header>
 
         <main id="main-content" tabIndex={-1} className="px-4 py-6 sm:px-7 lg:py-8">
-          <ErrorBoundary key={pathname} fallback={<ErrorPage kind="general-error" />}>
+          <ErrorBoundary key={pathname} fallback={(reference) => <ErrorPage kind="general-error" reference={reference} />}>
           {onSettingsPage && <div className="workspace mb-5"><TabLinks tabs={settingsTabs} current={pathname} label="Settings sections" /></div>}
           <Suspense fallback={<div className="py-6"><Skeleton label="Loading page..." rows={5} /></div>}>
             <div key={pathname} className="page-enter">

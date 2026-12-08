@@ -24,6 +24,7 @@ import ComplaintAttachments from '../components/ComplaintAttachments'
 import ComplaintAssignment from '../components/ComplaintAssignment'
 
 import { DEFAULT_TIME_ZONE } from '../config/timeZone'
+import { ErrorReference } from '../components/ui/ErrorReference'
 
 function formatDate(value: string | null): string {
   if (!value) return 'Not recorded'
@@ -208,7 +209,7 @@ function ComplaintDetail({ complaintId }: { complaintId: number }) {
               </select>
               <label htmlFor="messageBody" className="detail-label">Message</label>
               <textarea id="messageBody" value={messageBody} onChange={(event) => setMessageBody(event.target.value)} maxLength={5000} className="form-input min-h-28" />
-              {createMessage.isError && <p role="alert" className="workspace-error">{errorMessage(createMessage.error, 'Unable to send message.')}</p>}
+              {createMessage.isError && <p role="alert" className="workspace-error">{errorMessage(createMessage.error, 'Unable to send message.')}<ErrorReference error={createMessage.error} /></p>}
               <button type="button" onClick={submitMessage} disabled={!messageBody.trim() || createMessage.isPending} className="primary-button">{createMessage.isPending ? 'Sending...' : 'Send message'}<Send size={16} aria-hidden="true" /></button>
             </div>}
           </div>}
@@ -253,7 +254,7 @@ function ComplaintDetail({ complaintId }: { complaintId: number }) {
                 <input id="priorityReason" value={priorityReason} onChange={(event) => setPriorityReason(event.target.value)} className="form-input" maxLength={500} />
               </div>
             </div>
-            {updatePriority.isError && <p role="alert" className="workspace-error">{errorMessage(updatePriority.error, 'Unable to change priority.')}</p>}
+            {updatePriority.isError && <p role="alert" className="workspace-error">{errorMessage(updatePriority.error, 'Unable to change priority.')}<ErrorReference error={updatePriority.error} /></p>}
             {priorityOptions.isError
               ? <p role="alert" className="workspace-error">Unable to load priority options. <button type="button" className="workspace-link" onClick={() => void priorityOptions.refetch()}>Retry</button></p>
               : priorityOptions.isPending ? <p role="status" className="workspace-meta">Loading priority options…</p>
@@ -283,7 +284,7 @@ function ComplaintDetail({ complaintId }: { complaintId: number }) {
                 </button>
               </>
             )}
-            {updateStatus.isError && <p role="alert" className="workspace-error">{errorMessage(updateStatus.error, 'Unable to change workflow state.')}</p>}
+            {updateStatus.isError && <p role="alert" className="workspace-error">{errorMessage(updateStatus.error, 'Unable to change workflow state.')}<ErrorReference error={updateStatus.error} /></p>}
           </div>}
 
           {activeOrganization && (

@@ -14,6 +14,8 @@ public sealed class RequestContext
     public User? AccountUser { get; init; }
     public string GuestAccessToken { get; init; } = string.Empty;
     public bool HasAuthorizationHeader { get; init; }
+    /// <summary>The Idempotency-Key header, or null when the caller sent none.</summary>
+    public string? IdempotencyKey { get; init; }
     public IDictionary<string, string> ResponseHeaders { get; } = new Dictionary<string, string>();
 
     public void NoStore() => ResponseHeaders["Cache-Control"] = "private, no-store";

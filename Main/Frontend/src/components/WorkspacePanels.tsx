@@ -1,4 +1,5 @@
 import { canRetry, failureMessage } from './ui/errors'
+import { ErrorReference } from './ui/ErrorReference'
 import { EmptyState } from './ui/EmptyState'
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
@@ -139,7 +140,7 @@ export function WorkspaceError({ message, onRetry, error }: { message: string; o
   // The cause (offline, no access, server problem) replaces the generic text when it is known.
   return (
     <div className="workspace-error" role="alert">
-      <p>{failureMessage(error, message)}</p>
+      <p>{failureMessage(error, message)}<ErrorReference error={error} /></p>
       {canRetry(error) && <button type="button" className="workspace-secondary" onClick={onRetry}>Try again</button>}
     </div>
   )

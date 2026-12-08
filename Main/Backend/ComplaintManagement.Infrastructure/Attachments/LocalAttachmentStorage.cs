@@ -31,6 +31,22 @@ public sealed class LocalAttachmentStorage : IAttachmentStorage
             File.SetUnixFileMode(_root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
+    /// <summary>Writes and removes a small file, for the health check.</summary>
+    internal bool CanWrite()
+    {
+        var probe = Path.Combine(_root, "." + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)) + ".probe");
+        try
+        {
+            File.WriteAllBytes(probe, [0]);
+            File.Delete(probe);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public async Task<StoredAttachment> SaveAsync(Stream source, string originalFileName, CancellationToken cancellationToken)
     {
         var safeName = AttachmentFilePolicy.SanitizeFileName(originalFileName);

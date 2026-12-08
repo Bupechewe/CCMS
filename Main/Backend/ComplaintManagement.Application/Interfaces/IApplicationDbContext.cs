@@ -34,6 +34,9 @@ public interface IApplicationDbContext
     DbSet<ComplaintAttachment> ComplaintAttachments { get; }
     DbSet<ComplaintClassificationHistory> ComplaintClassificationHistory { get; }
 
+    DbSet<IdempotencyRecord> IdempotencyRecords { get; }
+    DbSet<AccountAuditEvent> AccountAuditEvents { get; }
+
     DatabaseFacade Database { get; }
     ChangeTracker ChangeTracker { get; }
     EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class;

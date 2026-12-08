@@ -1,4 +1,5 @@
 import { apiClient } from './client'
+import { withRetryKey } from './retry-key'
 import { publicComplaintHeaders } from './public-complaints'
 
 export interface ComplaintAttachment {
@@ -38,12 +39,14 @@ export async function uploadComplaintAttachment(
 ) {
   const form = new FormData()
   form.append('file', file)
-  const response = await apiClient.post<ComplaintAttachment>(attachmentUrl(scope), form, {
-    params: scope.kind === 'staff' ? { visibility } : undefined,
-    headers: { ...headersFor(scope), 'Content-Type': 'multipart/form-data' },
-    onUploadProgress: ({ loaded, total }) =>
-      onProgress(total ? Math.min(100, Math.round(loaded / total * 100)) : null),
-  })
+  const url = attachmentUrl(scope)
+  const response = await withRetryKey(['attachment', url, visibility, file.name, file.size, file.lastModified], (retry) =>
+    apiClient.post<ComplaintAttachment>(url, form, {
+      params: scope.kind === 'staff' ? { visibility } : undefined,
+      headers: { ...headersFor(scope), ...retry, 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: ({ loaded, total }) =>
+        onProgress(total ? Math.min(100, Math.round(loaded / total * 100)) : null),
+    }))
   return response.data
 }
 

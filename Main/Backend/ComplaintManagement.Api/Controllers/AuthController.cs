@@ -1,4 +1,11 @@
-﻿using ComplaintManagement.Api.Security;
+﻿using ComplaintManagement.Application.DTOs.Responses;
+using ComplaintManagement.Api.Documentation;
+using ComplaintManagement.Api.Middleware;
+using ComplaintManagement.Application.Services.Accounts;
+using ComplaintManagement.Api.Filters;
+using ComplaintManagement.Application.Validators;
+using ComplaintManagement.Api.Errors;
+using ComplaintManagement.Api.Security;
 using ComplaintManagement.Application.DTOs;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Application.Security;
@@ -24,14 +31,19 @@ namespace ComplaintManagement.Api.Controllers;
 [ApiController]
 [Route("api")]
 [EnableRateLimiting("auth")]
+[SensitiveResponse]
 public sealed class AuthController : ControllerBase
 {
+    /// <summary>Create an account and send the verification email.</summary>
+    /// <remarks>Access: Anyone, signed in or not.</remarks>
+    [ProducesResponseType<RegisteredResponse>(201)]
+    [ProducesResponseType<ApiProblem>(503, "application/problem+json")]
     [HttpPost("auth/register")]
     public async Task<IResult> Register([FromBody] RegisterRequest request, [FromServices] UserManager<User> userManager, [FromServices] IEmailService emailService, [FromServices] IOptions<EmailOptions> emailOptions, [FromServices] IApplicationDbContext db, CancellationToken ct)
     {
-        var validation = Validate(request);
+        var validation = RegisterRequestValidator.Instance.Check(request);
         if (validation.Count > 0)
-            return Results.ValidationProblem(validation);
+            return new ApiError(400, errors: validation);
 
         var email = request.Email.Trim();
         if (request.InvitationToken is not null)
@@ -40,7 +52,7 @@ public sealed class AuthController : ControllerBase
                 .AsNoTracking().SingleOrDefaultAsync(ct);
             if (invitation is null || !InvitationAccess.TryGetRole(invitation.Role, out _) ||
                 !string.Equals(invitation.NormalizedEmail, userManager.NormalizeEmail(email), StringComparison.Ordinal))
-                return Results.BadRequest(new { message = "Use the invited email address and a current invitation." });
+                return new ApiError(400, "invitation_mismatch", "Use the invited email address and a current invitation.");
         }
 
         var user = new User
@@ -52,9 +64,10 @@ public sealed class AuthController : ControllerBase
             EmailConfirmed = false
         };
 
-        var registrationFailed = new { message = "Registration could not be completed. Check your details and try again." };
+        var registrationFailed = new ApiError(400, "registration_failed",
+            "Registration could not be completed. Check your details and try again.");
         if (!await AccountEntry.MeetsPasswordPolicyAsync(userManager, user, request.Password))
-            return Results.BadRequest(registrationFailed);
+            return registrationFailed;
 
         // New and already-registered addresses get the same response. Only the mailbox owner learns the difference.
         var alreadyRegistered = await userManager.FindByEmailAsync(email) is not null;
@@ -72,7 +85,7 @@ public sealed class AuthController : ControllerBase
                     // A parallel request can register the address between the lookup and the insert.
                     alreadyRegistered = created.Errors.Any(error => error.Code is "DuplicateEmail" or "DuplicateUserName");
                     if (!alreadyRegistered)
-                        return Results.BadRequest(registrationFailed);
+                        return registrationFailed;
                 }
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
@@ -91,9 +104,9 @@ public sealed class AuthController : ControllerBase
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
-            return Results.Problem(title: "Account created, but verification email could not be sent.",
-                detail: "Request a new verification email from the sign-in page.", statusCode: 503,
-                extensions: new Dictionary<string, object?> { ["code"] = "verification_email_unavailable" });
+            return new ApiError(503, "verification_email_unavailable",
+                title: "Account created, but verification email could not be sent.",
+                detail: "Request a new verification email from the sign-in page.");
         }
 
         return Results.Created("/api/auth/register", new
@@ -106,19 +119,22 @@ public sealed class AuthController : ControllerBase
         });
     }
 
+    /// <summary>Confirm an email address with the emailed link.</summary>
+    /// <remarks>Access: Anyone, signed in or not.</remarks>
+    [ProducesResponseType<MessageOnlyResponse>(200)]
     [HttpPost("auth/confirm-email")]
     public async Task<IResult> ConfirmEmail([FromBody] ConfirmEmailRequest request, [FromServices] UserManager<User> userManager)
     {
-        var validation = Validate(request);
+        var validation = ConfirmEmailRequestValidator.Instance.Check(request);
         if (validation.Count > 0)
-            return Results.ValidationProblem(validation);
+            return new ApiError(400, errors: validation);
 
         if (!int.TryParse(request.UserId, out var userId))
-            return Results.BadRequest(new { message = "Invalid verification request." });
+            return new ApiError(400, "invalid_link", "Invalid verification request.");
 
         var user = await userManager.FindByIdAsync(userId.ToString());
         if (user is null)
-            return Results.BadRequest(new { message = "Invalid or expired verification link." });
+            return new ApiError(400, "invalid_link", "Invalid or expired verification link.");
 
         if (user.EmailConfirmed)
             return Results.Ok(new { message = "Email address is already verified." });
@@ -128,22 +144,25 @@ public sealed class AuthController : ControllerBase
             var decoded = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(request.Token));
             var result = await userManager.ConfirmEmailAsync(user, decoded);
             if (!result.Succeeded)
-                return Results.BadRequest(new { message = "Invalid or expired verification link." });
+                return new ApiError(400, "invalid_link", "Invalid or expired verification link.");
         }
         catch (FormatException)
         {
-            return Results.BadRequest(new { message = "Invalid or expired verification link." });
+            return new ApiError(400, "invalid_link", "Invalid or expired verification link.");
         }
 
         return Results.Ok(new { message = "Email address verified. You can now sign in." });
     }
 
+    /// <summary>Send the verification email again. The answer never says whether the account exists.</summary>
+    /// <remarks>Access: Anyone, signed in or not.</remarks>
+    [ProducesResponseType<MessageOnlyResponse>(200)]
     [HttpPost("auth/resend-verification")]
     public async Task<IResult> ResendVerification([FromBody] ResendVerificationRequest request, [FromServices] UserManager<User> userManager, [FromServices] IEmailService emailService, [FromServices] IOptions<EmailOptions> emailOptions, [FromServices] ILogger<Program> logger, CancellationToken ct)
     {
-        var validation = Validate(request);
+        var validation = ResendVerificationRequestValidator.Instance.Check(request);
         if (validation.Count > 0)
-            return Results.ValidationProblem(validation);
+            return new ApiError(400, errors: validation);
 
         var message = emailOptions.Value.UsesSandboxSmtp
             ? "If an unverified account exists for this email address, a verification link will be sent to the Mailtrap Sandbox inbox."
@@ -164,12 +183,15 @@ public sealed class AuthController : ControllerBase
         return Results.Ok(new { message });
     }
 
+    /// <summary>Send a password reset link. The answer never says whether the account exists.</summary>
+    /// <remarks>Access: Anyone, signed in or not.</remarks>
+    [ProducesResponseType<MessageOnlyResponse>(200)]
     [HttpPost("auth/forgot-password")]
     public async Task<IResult> ForgotPassword([FromBody] ForgotPasswordRequest request, [FromServices] UserManager<User> userManager, [FromServices] IEmailService emailService, [FromServices] IOptions<EmailOptions> emailOptions, [FromServices] ILogger<Program> logger, CancellationToken ct)
     {
-        var validation = Validate(request);
+        var validation = ForgotPasswordRequestValidator.Instance.Check(request);
         if (validation.Count > 0)
-            return Results.ValidationProblem(validation);
+            return new ApiError(400, errors: validation);
 
         const string responseMessage =
             "If an eligible account exists for this email address, a password reset link will be sent.";
@@ -215,23 +237,26 @@ public sealed class AuthController : ControllerBase
         return Results.Ok(new { message = responseMessage });
     }
 
+    /// <summary>Set a new password with the emailed link.</summary>
+    /// <remarks>Access: Anyone, signed in or not.</remarks>
+    [ProducesResponseType<MessageOnlyResponse>(200)]
     [HttpPost("auth/reset-password")]
     public async Task<IResult> ResetPassword([FromBody] ResetPasswordRequest request, [FromServices] UserManager<User> userManager)
     {
-        var validation = Validate(request);
+        var validation = ResetPasswordRequestValidator.Instance.Check(request);
         if (validation.Count > 0)
-            return Results.ValidationProblem(validation);
+            return new ApiError(400, errors: validation);
 
         const string invalidRequestMessage =
             "The password reset request is invalid or expired.";
 
         if (!int.TryParse(request.UserId, out var userId))
-            return Results.BadRequest(new { message = invalidRequestMessage });
+            return new ApiError(400, "invalid_link", invalidRequestMessage);
 
         var user = await userManager.FindByIdAsync(userId.ToString());
 
         if (user is null || !user.IsActive || !user.EmailConfirmed)
-            return Results.BadRequest(new { message = invalidRequestMessage });
+            return new ApiError(400, "invalid_link", invalidRequestMessage);
 
         string decodedToken;
 
@@ -242,14 +267,14 @@ public sealed class AuthController : ControllerBase
         }
         catch (FormatException)
         {
-            return Results.BadRequest(new { message = invalidRequestMessage });
+            return new ApiError(400, "invalid_link", invalidRequestMessage);
         }
 
         var result = await userManager.ResetPasswordAsync(
             user, decodedToken, request.NewPassword);
 
         if (!result.Succeeded)
-            return Results.BadRequest(new { message = invalidRequestMessage });
+            return new ApiError(400, "invalid_link", invalidRequestMessage);
 
         return Results.Ok(new
         {
@@ -257,13 +282,20 @@ public sealed class AuthController : ControllerBase
         });
     }
 
+    /// <summary>Sign in and receive an access token.</summary>
+    /// <remarks>Access: Anyone, signed in or not.</remarks>
+    [ProducesResponseType<SignInResponse>(200)]
+    [ProducesResponseType<ApiProblem>(401, "application/problem+json")]
+    [ProducesResponseType<ApiProblem>(403, "application/problem+json")]
+    [ProducesResponseType<ApiProblem>(409, "application/problem+json")]
+    [ProducesResponseType<ApiProblem>(423, "application/problem+json")]
     [HttpPost("auth/login")]
-    public async Task<IResult> Login([FromBody] LoginRequest request, [FromServices] UserManager<User> userManager, [FromServices] SignInManager<User> signInManager, [FromServices] IConfiguration configuration, [FromServices] ILogger<Program> logger)
+    public async Task<IResult> Login([FromBody] LoginRequest request, [FromServices] UserManager<User> userManager, [FromServices] SignInManager<User> signInManager, [FromServices] IConfiguration configuration, [FromServices] ILogger<Program> logger, [FromServices] IAccountAudit audit)
     {
         HttpContext.Response.Headers.CacheControl = "private, no-store";
-        var validation = Validate(request);
+        var validation = LoginRequestValidator.Instance.Check(request);
         if (validation.Count > 0)
-            return Results.ValidationProblem(validation);
+            return new ApiError(400, errors: validation);
 
         var email = request.Email.Trim();
         var user = await userManager.FindByEmailAsync(email);
@@ -271,20 +303,24 @@ public sealed class AuthController : ControllerBase
         {
             AccountEntry.SpendPasswordHashingTime(userManager, request.Password);
             logger.LogInformation("Account sign-in denied.");
-            return Results.Unauthorized();
+            await Audit(audit, AccountAuditEventTypes.SignInFailed, user?.Id);
+            return InvalidCredentials();
         }
 
+        // Read before the password check, to tell the attempt that causes a lock from later ones.
+        var wasLockedOut = await userManager.IsLockedOutAsync(user);
         if (!await userManager.IsEmailConfirmedAsync(user))
         {
             var unconfirmed = await AccountEntry.CheckUnconfirmedAsync(userManager, user, request.Password);
             logger.LogInformation("Account sign-in denied.");
+            await AuditFailure(audit, userManager, user, wasLockedOut);
             return unconfirmed switch
             {
                 UnconfirmedSignIn.VerificationRequired =>
-                    Results.Json(new { message = "Verify your email address before signing in." }, statusCode: 403),
+                    new ApiError(403, "email_not_verified", "Verify your email address before signing in."),
                 UnconfirmedSignIn.LockedOut =>
-                    Results.Problem(title: "Account temporarily locked.", statusCode: 423),
-                _ => Results.Unauthorized()
+                    new ApiError(423, "account_locked", title: "Account temporarily locked."),
+                _ => InvalidCredentials()
             };
         }
 
@@ -292,16 +328,17 @@ public sealed class AuthController : ControllerBase
         if (!signIn.Succeeded)
         {
             logger.LogInformation("Account sign-in denied.");
+            await AuditFailure(audit, userManager, user, wasLockedOut);
             if (signIn.IsLockedOut)
-                return Results.Problem(title: "Account temporarily locked.", statusCode: 423);
-            return Results.Unauthorized();
+                return new ApiError(423, "account_locked", title: "Account temporarily locked.");
+            return InvalidCredentials();
         }
 
         if (string.IsNullOrEmpty(user.SecurityStamp))
         {
             var initialized = await userManager.UpdateSecurityStampAsync(user);
             if (!initialized.Succeeded)
-                return Results.Conflict(new { message = "Account details changed during sign-in. Try again." });
+                return new ApiError(409, "account_changed", "Account details changed during sign-in. Try again.");
         }
 
         var now = DateTime.UtcNow;
@@ -325,6 +362,7 @@ public sealed class AuthController : ControllerBase
             signingCredentials: credentials);
 
         logger.LogInformation("Account {UserId} signed in.", user.Id);
+        await Audit(audit, AccountAuditEventTypes.SignInSucceeded, user.Id);
         return Results.Ok(new
         {
             accessToken = new JwtSecurityTokenHandler().WriteToken(token),
@@ -332,5 +370,20 @@ public sealed class AuthController : ControllerBase
             expiresAt = expires,
             user = new { user.Id, user.FullName, user.Email }
         });
+    }
+
+    // The same answer for an unknown address and a wrong password, so neither reveals the other.
+    private static ApiError InvalidCredentials() =>
+        new(401, "invalid_credentials", "The email or password is incorrect.");
+
+    private Task Audit(IAccountAudit audit, string eventType, int? userId) =>
+        audit.RecordAsync(eventType, userId, HttpContext.Connection.RemoteIpAddress?.ToString(),
+            CorrelationId.Get(HttpContext), HttpContext.RequestAborted);
+
+    private async Task AuditFailure(IAccountAudit audit, UserManager<User> users, User user, bool wasLockedOut)
+    {
+        await Audit(audit, AccountAuditEventTypes.SignInFailed, user.Id);
+        if (!wasLockedOut && await users.IsLockedOutAsync(user))
+            await Audit(audit, AccountAuditEventTypes.AccountLockedOut, user.Id);
     }
 }

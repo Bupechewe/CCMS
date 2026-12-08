@@ -1,4 +1,7 @@
-﻿using ComplaintManagement.Application.Common;
+﻿using ComplaintManagement.Application.DTOs.Responses;
+using ComplaintManagement.Application.Services.Idempotency;
+using ComplaintManagement.Application.Validators;
+using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Application.DTOs;
 using ComplaintManagement.Application.Interfaces;
@@ -25,7 +28,7 @@ public interface IComplaintIntakeService
     Task<ServiceResult> PostPublicComplaintsGuestRevoke(RequestContext ctx, string reference, CancellationToken ct);
 }
 
-public sealed class ComplaintIntakeService(IApplicationDbContext db) : IComplaintIntakeService
+public sealed class ComplaintIntakeService(IApplicationDbContext db, IIdempotencyService idempotency) : IComplaintIntakeService
 {
     public async Task<ServiceResult> GetOrganizationsComplaintSubmissionSettings(RequestContext ctx, int organizationId, CancellationToken ct)
     {
@@ -53,14 +56,18 @@ public sealed class ComplaintIntakeService(IApplicationDbContext db) : IComplain
         if (membership is null || !OrganizationRolePermissions.HasPermission(membership.Role, OrganizationPermission.ManageOrganization))
             return ServiceResults.Forbid();
 
-        if (request.AllowRegisteredSubmissions is null || request.AllowGuestSubmissions is null)
-            return ServiceResults.BadRequest(new { message = "Both submission settings must be supplied." });
+        var errors = UpdateComplaintSubmissionSettingsRequestValidator.Instance.Check(request);
+        if (errors.Count > 0)
+            return ServiceResults.BadRequest(new
+            {
+                message = request.AllowRegisteredSubmissions is null || request.AllowGuestSubmissions is null
+                    ? "Both submission settings must be supplied."
+                    : "Anonymous retention must be between 1 and 3650 days.",
+                errors
+            });
 
-        if (request.AnonymousRetentionDays is < 1 or > 3650)
-            return ServiceResults.BadRequest(new { message = "Anonymous retention must be between 1 and 3650 days." });
-
-        membership.Organization.AllowRegisteredSubmissions = request.AllowRegisteredSubmissions.Value;
-        membership.Organization.AllowGuestSubmissions = request.AllowGuestSubmissions.Value;
+        membership.Organization.AllowRegisteredSubmissions = request.AllowRegisteredSubmissions!.Value;
+        membership.Organization.AllowGuestSubmissions = request.AllowGuestSubmissions!.Value;
         if (request.AllowAnonymousSubmissions is bool allowAnonymous)
             membership.Organization.AllowAnonymousSubmissions = allowAnonymous;
         if (request.AnonymousRetentionDays is int retentionDays)
@@ -82,11 +89,11 @@ public sealed class ComplaintIntakeService(IApplicationDbContext db) : IComplain
 
     public async Task<ServiceResult> PostPublicOrganizationsComplaints(RequestContext ctx, string slug, CreatePublicComplaintRequest request, CancellationToken ct)
     {
-        var subject = request.Subject?.Trim();
-        var description = request.Description?.Trim();
-        if (string.IsNullOrWhiteSpace(subject) || subject.Length > 200 ||
-            string.IsNullOrWhiteSpace(description) || description.Length > 5000)
-            return ServiceResults.BadRequest(new { message = "Subject (1–200 characters) and description (1–5000 characters) are required." });
+        var textErrors = CreatePublicComplaintRequestValidator.Instance.Check(request);
+        if (textErrors.Count > 0)
+            return ServiceResults.BadRequest(new { message = "Subject (1–200 characters) and description (1–5000 characters) are required.", errors = textErrors });
+        var subject = request.Subject.Trim();
+        var description = request.Description.Trim();
 
         var organization = await db.Organizations.AsNoTracking().FirstOrDefaultAsync(o =>
             o.Slug == slug.ToLowerInvariant() && o.IsActive, ct);
@@ -122,99 +129,98 @@ public sealed class ComplaintIntakeService(IApplicationDbContext db) : IComplain
         if (mode == "anonymous" && (request.GuestName is not null || request.GuestEmail is not null))
             return ServiceResults.BadRequest(new { message = "Anonymous submissions must omit the name and email fields." });
 
-        if (request.CategoryId is <= 0 || request.DepartmentId is <= 0)
-            return ServiceResults.BadRequest(new
-            {
-                message = "CategoryId and DepartmentId must be positive when supplied."
-            });
-
-        if (request.CategoryId is int categoryId &&
-            !await db.ComplaintCategories.AsNoTracking().AnyAsync(
-                c => c.Id == categoryId &&
-                     c.OrganizationId == organization.Id &&
-                     c.IsActive, ct))
-            return ServiceResults.BadRequest(new
-            {
-                message = "Selected category is invalid or inactive."
-            });
-
-        if (request.DepartmentId is int departmentId &&
-            !await db.OrganizationDepartments.AsNoTracking().AnyAsync(
-                d => d.Id == departmentId &&
-                     d.OrganizationId == organization.Id &&
-                     d.IsActive, ct))
-            return ServiceResults.BadRequest(new
-            {
-                message = "Selected department is invalid or inactive."
-            });
-
-        await using var notificationTransaction = await db.Database.BeginTransactionAsync(ct);
-        var lockedOrganization = await db.LockOrganizationAsync(organization.Id, ct);
-        if (lockedOrganization is not { IsActive: true }) return ServiceResults.NotFound();
-        if (!AllowsSubmission(lockedOrganization, mode))
-            return ServiceResults.Forbid();
-        var initialState = await ComplaintWorkflowService.GetInitialStateAsync(db, organization.Id, ct);
-
-        var complaint = new Complaint
-        {
-            OrganizationId = organization.Id,
-            PublicReference = GenerateComplaintReference(),
-            CategoryId = request.CategoryId,
-            DepartmentId = request.DepartmentId,
-            SubmittedByUserId = submittedByUserId,
-            IsAnonymous = mode == "anonymous",
-            GuestName = guestName,
-            GuestEmail = guestEmail,
-            Subject = subject,
-            Description = description,
-            CurrentState = initialState,
-            Status = initialState.Name,
-            SubmittedAt = DateTime.UtcNow
-        };
-        db.Complaints.Add(complaint);
-        string? guestAccessToken = null;
-        DateTime? guestAccessExpiresAt = null;
-        if (submittedByUserId is null)
-        {
-            guestAccessToken = System.Buffers.Text.Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
-            var guestAccessCreatedAt = DateTime.UtcNow;
-            guestAccessExpiresAt = guestAccessCreatedAt.AddDays(complaint.IsAnonymous ? Math.Min(30, lockedOrganization.AnonymousRetentionDays) : 30);
-            db.ComplaintGuestAccesses.Add(new ComplaintGuestAccess
-            {
-                Complaint = complaint,
-                TokenHash = PublicComplaintAccess.HashToken(guestAccessToken),
-                CreatedAt = guestAccessCreatedAt,
-                ExpiresAt = guestAccessExpiresAt.Value
-            });
-        }
-        await db.SaveChangesAsync(ct);
-
-        if (guestAccessToken is not null)
-            PublicComplaintAccess.Audit(db, complaint, complaint.IsAnonymous
-                ? "AnonymousComplaintAccessCreated" : "GuestComplaintAccessCreated");
-
-        await ComplaintNotificationProducer.QueueSubmittedAsync(
-            db, complaint, ct);
-
-        await ComplaintManagement.Application.Services.Sla.ComplaintSlaService
-            .QueueInitialCycleAsync(db, complaint, ct);
-
-        await db.SaveChangesAsync(ct);
-        await notificationTransaction.CommitAsync(ct);
-
+        // The response can carry a tracking credential, so neither it nor a replay may be cached.
         ctx.NoStore();
-        return ServiceResults.Json(new
+        return await idempotency.RunAsync(ctx, submittedByUserId is int submitter ? $"user:{submitter}" : $"public-form:{organization.Id}",
+            new { operation = "public-complaint", organization = organization.Id, mode, request }, async attempt =>
         {
-            reference = complaint.PublicReference,
-            organization = organization.Name,
-            complaint.CategoryId,
-            complaint.DepartmentId,
-            status = PublicComplaintAccess.StatusLabel(initialState.LifecycleStage, initialState.IsInitial),
-            complaint.SubmittedAt,
-            submissionMode = mode,
-            guestAccessToken,
-            guestAccessExpiresAt
-        }, statusCode: 201);
+            if (request.CategoryId is <= 0 || request.DepartmentId is <= 0)
+                return ServiceResults.BadRequest(new
+                {
+                    message = "CategoryId and DepartmentId must be positive when supplied."
+                });
+
+            if (request.CategoryId is int categoryId &&
+                !await db.ComplaintCategories.AsNoTracking().AnyAsync(
+                    c => c.Id == categoryId &&
+                         c.OrganizationId == organization.Id &&
+                         c.IsActive, ct))
+                return ServiceResults.BadRequest(new
+                {
+                    message = "Selected category is invalid or inactive."
+                });
+
+            if (request.DepartmentId is int departmentId &&
+                !await db.OrganizationDepartments.AsNoTracking().AnyAsync(
+                    d => d.Id == departmentId &&
+                         d.OrganizationId == organization.Id &&
+                         d.IsActive, ct))
+                return ServiceResults.BadRequest(new
+                {
+                    message = "Selected department is invalid or inactive."
+                });
+
+            await using var notificationTransaction = await db.Database.BeginTransactionAsync(ct);
+            var lockedOrganization = await db.LockOrganizationAsync(organization.Id, ct);
+            if (lockedOrganization is not { IsActive: true }) return ServiceResults.NotFound();
+            if (!AllowsSubmission(lockedOrganization, mode))
+                return ServiceResults.Forbid();
+            var initialState = await ComplaintWorkflowService.GetInitialStateAsync(db, organization.Id, ct);
+
+            var complaint = new Complaint
+            {
+                OrganizationId = organization.Id,
+                PublicReference = GenerateComplaintReference(),
+                CategoryId = request.CategoryId,
+                DepartmentId = request.DepartmentId,
+                SubmittedByUserId = submittedByUserId,
+                IsAnonymous = mode == "anonymous",
+                GuestName = guestName,
+                GuestEmail = guestEmail,
+                Subject = subject,
+                Description = description,
+                CurrentState = initialState,
+                Status = initialState.Name,
+                SubmittedAt = DateTime.UtcNow
+            };
+            db.Complaints.Add(complaint);
+            string? guestAccessToken = null;
+            DateTime? guestAccessExpiresAt = null;
+            if (submittedByUserId is null)
+            {
+                guestAccessToken = System.Buffers.Text.Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
+                var guestAccessCreatedAt = DateTime.UtcNow;
+                guestAccessExpiresAt = guestAccessCreatedAt.AddDays(complaint.IsAnonymous ? Math.Min(30, lockedOrganization.AnonymousRetentionDays) : 30);
+                db.ComplaintGuestAccesses.Add(new ComplaintGuestAccess
+                {
+                    Complaint = complaint,
+                    TokenHash = PublicComplaintAccess.HashToken(guestAccessToken),
+                    CreatedAt = guestAccessCreatedAt,
+                    ExpiresAt = guestAccessExpiresAt.Value
+                });
+            }
+            await db.SaveChangesAsync(ct);
+
+            if (guestAccessToken is not null)
+                PublicComplaintAccess.Audit(db, complaint, complaint.IsAnonymous
+                    ? "AnonymousComplaintAccessCreated" : "GuestComplaintAccessCreated");
+
+            await ComplaintNotificationProducer.QueueSubmittedAsync(
+                db, complaint, ct);
+
+            await ComplaintManagement.Application.Services.Sla.ComplaintSlaService
+                .QueueInitialCycleAsync(db, complaint, ct);
+
+            await db.SaveChangesAsync(ct);
+            var created = new PublicComplaintCreatedResponse(
+                complaint.PublicReference, organization.Name, complaint.CategoryId, complaint.DepartmentId,
+                PublicComplaintAccess.StatusLabel(initialState.LifecycleStage, initialState.IsInitial),
+                complaint.SubmittedAt, mode, guestAccessToken, guestAccessExpiresAt);
+            await attempt.SaveAsync(201, null, created, ct);
+            await notificationTransaction.CommitAsync(ct);
+
+            return ServiceResults.Json(created, statusCode: 201);
+        }, ct);
     }
 
     public async Task<ServiceResult> GetPublicComplaintsGuest(RequestContext ctx, string reference, CancellationToken ct)

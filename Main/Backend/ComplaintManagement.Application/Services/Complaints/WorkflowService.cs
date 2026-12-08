@@ -1,4 +1,5 @@
-﻿using ComplaintManagement.Application.Common;
+﻿using ComplaintManagement.Application.Validators;
+using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Application.DTOs;
 using ComplaintManagement.Application.Interfaces;
@@ -87,9 +88,10 @@ public sealed class WorkflowService(IApplicationDbContext db) : IWorkflowService
             m.OrganizationId == organizationId && m.UserId == userId && m.IsActive && m.Organization.IsActive && m.User.IsActive, ct);
         if (membership is null) return ServiceResults.Forbid();
         if (!OrganizationRolePermissions.HasPermission(membership.Role, OrganizationPermission.ConfigureWorkflows)) return ServiceResults.Forbid();
-        var stage = request.LifecycleStage?.Trim().ToLowerInvariant();
-        if (stage is not ("active" or "resolved" or "closed"))
-            return ServiceResults.BadRequest(new { message = "Lifecycle stage must be Active, Resolved, or Closed." });
+        var stageErrors = UpdateWorkflowStateLifecycleStageRequestValidator.Instance.Check(request);
+        if (stageErrors.Count > 0)
+            return ServiceResults.BadRequest(new { message = "Lifecycle stage must be Active, Resolved, or Closed.", errors = stageErrors });
+        var stage = request.LifecycleStage.Trim().ToLowerInvariant();
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
         if (await db.LockOrganizationAsync(organizationId, ct) is not { IsActive: true }) return ServiceResults.Forbid();
         // Lock complaints before workflow states, matching the complaint-transition endpoint's lock order.

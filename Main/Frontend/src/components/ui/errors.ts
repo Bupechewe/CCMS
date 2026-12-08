@@ -27,6 +27,14 @@ export function failureMessage(error: unknown, fallback: string): string {
   return kind === 'other' ? fallback : messages[kind]
 }
 
+/** The identifier the API gave this failure, if it answered at all. */
+export function errorReference(error: unknown): string | undefined {
+  if (!isAxiosError(error) || !error.response) return undefined
+  const data = error.response.data as { errorReference?: unknown } | undefined
+  const value = data?.errorReference ?? error.response.headers?.['x-correlation-id']
+  return typeof value === 'string' && value ? value : undefined
+}
+
 /** Retrying only helps when the problem may pass by itself. */
 export function canRetry(error: unknown): boolean {
   const kind = failureKind(error)

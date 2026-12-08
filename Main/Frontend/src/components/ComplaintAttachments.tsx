@@ -7,6 +7,7 @@ import {
 } from '../api/complaint-attachments'
 import { WorkspaceError, WorkspacePanel } from './WorkspacePanels'
 import { EmptyState, Skeleton, useConfirm } from './ui'
+import { ErrorReference } from './ui/ErrorReference'
 
 const fileLimit = 10 * 1024 * 1024
 
@@ -31,6 +32,7 @@ export default function ComplaintAttachments({ scope, canManageInternal = false,
   const [action, setAction] = useState<'upload' | 'download' | 'delete'>()
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string>()
+  const [failure, setFailure] = useState<unknown>()
   const [feedback, setFeedback] = useState<string>()
   const [file, setFile] = useState<File>()
   const [visibility, setVisibility] = useState<'Public' | 'Internal'>('Public')
@@ -55,6 +57,7 @@ export default function ComplaintAttachments({ scope, canManageInternal = false,
   async function upload() {
     if (!file || action || loading) return
     setError(undefined)
+    setFailure(undefined)
     setFeedback(undefined)
     if (!/\.(pdf|png|jpe?g|txt)$/i.test(file.name) || file.size === 0 || file.size > fileLimit) {
       setError('Choose a non-empty PDF, PNG, JPEG, or TXT file up to 10 MB.')
@@ -71,6 +74,7 @@ export default function ComplaintAttachments({ scope, canManageInternal = false,
       if (loadFailed) retryList()
       onChanged?.()
     } catch (caught) {
+      setFailure(caught)
       const response = axios.isAxiosError<{ message?: string }>(caught) ? caught.response : undefined
       setError(response?.status === 400 || response?.status === 409
         ? response.data?.message ?? 'The attachment did not pass validation.'
@@ -84,6 +88,7 @@ export default function ComplaintAttachments({ scope, canManageInternal = false,
   async function download(attachment: ComplaintAttachment) {
     setAction('download')
     setError(undefined)
+    setFailure(undefined)
     try {
       const blob = await downloadComplaintAttachment(target, attachment.id)
       const url = URL.createObjectURL(blob)
@@ -92,7 +97,8 @@ export default function ComplaintAttachments({ scope, canManageInternal = false,
       link.download = attachment.originalFileName
       link.click()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    } catch {
+    } catch (caught) {
+      setFailure(caught)
       setError('Unable to download this attachment. It may no longer be available.')
     } finally {
       setAction(undefined)
@@ -104,12 +110,14 @@ export default function ComplaintAttachments({ scope, canManageInternal = false,
     if (!await confirm({ title: 'Delete attachment?', message: `${attachment.originalFileName} will be removed from this complaint.`, confirmLabel: 'Delete', destructive: true })) return
     setAction('delete')
     setError(undefined)
+    setFailure(undefined)
     try {
       await deleteComplaintAttachment(target, attachment.id)
       setAttachments((rows) => rows.filter((row) => row.id !== attachment.id))
       setFeedback('Attachment deleted.')
       onChanged?.()
-    } catch {
+    } catch (caught) {
+      setFailure(caught)
       setError('Unable to delete this attachment.')
     } finally {
       setAction(undefined)
@@ -152,7 +160,7 @@ export default function ComplaintAttachments({ scope, canManageInternal = false,
         </div>
       )}
       {feedback && <p className="setup-success" role="status">{feedback}</p>}
-      {error && <p className="workspace-error" role="alert">{error}</p>}
+      {error && <p className="workspace-error" role="alert">{error}<ErrorReference error={failure} /></p>}
       {loading ? <Skeleton label="Loading attachments…" rows={2} />
         : loadFailed ? <WorkspaceError message="Unable to load attachments." onRetry={retryList} />
           : attachments.length === 0 ? <EmptyState title="No attachments have been uploaded" />

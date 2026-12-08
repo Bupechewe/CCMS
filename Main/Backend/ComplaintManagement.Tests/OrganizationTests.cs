@@ -130,7 +130,9 @@ public sealed class OrganizationTests(SqlServerFixture sqlServer) : IntegrationT
         const string previous = "20261124092722_AddAccountAndAnonymousComplaintAccess";
         var migrator = db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
         await migrator.MigrateAsync(previous);
-        Assert.Single(await db.Database.GetPendingMigrationsAsync());
+        // Rolling back runs every later migration's Down, however many there are.
+        Assert.Equal(db.Database.GetMigrations().Where(m => string.CompareOrdinal(m, previous) > 0),
+            await db.Database.GetPendingMigrationsAsync());
         await migrator.MigrateAsync();
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
     }

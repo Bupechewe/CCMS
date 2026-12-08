@@ -1,4 +1,5 @@
-﻿using ComplaintManagement.Application.Common;
+﻿using ComplaintManagement.Application.Validators;
+using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Application.DTOs;
 using ComplaintManagement.Application.Interfaces;
@@ -28,7 +29,7 @@ public sealed class InvitationService(IApplicationDbContext db, IEmailService em
     public async Task<ServiceResult> PostOrganizationsInvitations(RequestContext ctx, int organizationId, CreateOrganizationInvitationRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(ctx.User, out var actorUserId)) return ServiceResults.Unauthorized();
-        var errors = Validate(request);
+        var errors = CreateOrganizationInvitationRequestValidator.Instance.Check(request);
         if (errors.Count > 0) return ServiceResults.ValidationProblem(errors);
 
         var actor = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == actorUserId, ct);
@@ -204,7 +205,7 @@ public sealed class InvitationService(IApplicationDbContext db, IEmailService em
     public async Task<ServiceResult> PostOrganizationsInvitationsAccept(RequestContext ctx, AcceptOrganizationInvitationRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(ctx.User, out var userId)) return ServiceResults.Unauthorized();
-        var errors = Validate(request);
+        var errors = AcceptOrganizationInvitationRequestValidator.Instance.Check(request);
         if (errors.Count > 0) return ServiceResults.ValidationProblem(errors);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (user is null || !user.IsActive || !user.EmailConfirmed) return ServiceResults.Forbid();

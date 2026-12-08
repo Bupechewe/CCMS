@@ -1,4 +1,6 @@
-﻿using ComplaintManagement.Application.Common;
+﻿using ComplaintManagement.Application.Validators;
+using ComplaintManagement.Application.Mappings;
+using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Application.DTOs;
 using ComplaintManagement.Application.Interfaces;
@@ -29,7 +31,7 @@ public sealed class OrganizationProfileService(IApplicationDbContext db) : IOrga
     public async Task<ServiceResult> GetProfileAsync(RequestContext ctx, int organizationId, CancellationToken ct)
     {
         var member = await GetMemberAsync(organizationId, ctx.User, db, ct);
-        return CanManage(member) ? ServiceResults.Ok(Profile(member!.Organization)) : ServiceResults.Forbid();
+        return CanManage(member) ? ServiceResults.Ok(member!.Organization.ToProfileResponse()) : ServiceResults.Forbid();
     }
 
     public async Task<ServiceResult> UpdateProfileAsync(RequestContext ctx, int organizationId, ProfileRequest request, CancellationToken ct)
@@ -37,9 +39,9 @@ public sealed class OrganizationProfileService(IApplicationDbContext db) : IOrga
         if (!CanManage(await GetMemberAsync(organizationId, ctx.User, db, ct)))
             return ServiceResults.Forbid();
 
-        var name = request.Name?.Trim() ?? "";
-        if (name.Length is < 2 or > 200)
-            return Invalid("Name must contain 2 to 200 characters.");
+        var nameErrors = ProfileRequestValidator.Instance.Check(request);
+        if (nameErrors.Count > 0) return Invalid(nameErrors);
+        var name = request.Name!.Trim();
         var changes = new CreateOrganizationRequest
         {
             Description = request.Description, Website = request.Website, PublicContactEmail = request.PublicContactEmail
@@ -61,7 +63,7 @@ public sealed class OrganizationProfileService(IApplicationDbContext db) : IOrga
         RecordAudit(db, member!, "OrganizationProfileUpdated");
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return ServiceResults.Ok(Profile(organization));
+        return ServiceResults.Ok(organization.ToProfileResponse());
     }
 
     public async Task<ServiceResult> GetPriorityOptionsAsync(RequestContext ctx, int organizationId, CancellationToken ct)
@@ -80,7 +82,7 @@ public sealed class OrganizationProfileService(IApplicationDbContext db) : IOrga
             {
                 Priority = level, Label = level, DisplayOrder = index + 1, IsActive = true
             });
-        return ServiceResults.Ok(PriorityOptions(options));
+        return ServiceResults.Ok(options.ToResponses());
     }
 
     public async Task<ServiceResult> UpdatePriorityOptionsAsync(RequestContext ctx, int organizationId, PriorityOptionRequest?[] requests, CancellationToken ct)
@@ -98,16 +100,18 @@ public sealed class OrganizationProfileService(IApplicationDbContext db) : IOrga
             if (request is null || !ComplaintPriority.TryNormalize(request.Priority, out var priority) ||
                 options.ContainsKey(priority))
                 return Invalid("Supply each priority level once.");
-            var label = request.Label?.Trim() ?? "";
+            var fieldErrors = PriorityOptionRequestValidator.Instance.Check(request);
+            if (fieldErrors.Count > 0) return Invalid(fieldErrors);
+
+            var label = request.Label!.Trim();
             var description = OptionalText(request.Description);
-            if (label.Length is < 1 or > 50 || !labels.Add(label))
+            var order = request.DisplayOrder!.Value;
+            var enabled = request.IsActive!.Value;
+            if (!labels.Add(label))
                 return Invalid("Each priority needs a unique name of up to 50 characters.");
-            if (description?.Length > 250)
-                return Invalid("Priority descriptions must contain 250 characters or fewer.");
-            if (request.DisplayOrder is not int order || order < 1 ||
-                order > ComplaintPriority.Levels.Count || !displayOrders.Add(order))
+            if (!displayOrders.Add(order))
                 return Invalid("Use each display position from 1 to 4 once.");
-            if (request.IsActive is not bool enabled || (priority == ComplaintPriority.Normal && !enabled))
+            if (priority == ComplaintPriority.Normal && !enabled)
                 return Invalid("Set the active state for each priority. Normal is the intake default and must stay active.");
 
             options.Add(priority, new OrganizationPriorityOption
@@ -141,7 +145,7 @@ public sealed class OrganizationProfileService(IApplicationDbContext db) : IOrga
         RecordAudit(db, member!, "OrganizationPriorityOptionsUpdated");
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return ServiceResults.Ok(PriorityOptions(options.Values));
+        return ServiceResults.Ok(options.Values.ToResponses());
     }
 
     internal static ServiceResult? ValidateOptionalProfile(CreateOrganizationRequest changes)
@@ -181,19 +185,12 @@ public sealed class OrganizationProfileService(IApplicationDbContext db) : IOrga
     private static bool CanManage(OrganizationMembership? member) =>
         OrganizationRolePermissions.HasPermission(member?.Role, OrganizationPermission.ManageOrganization);
 
-    private static object Profile(Organization organization) => new
-    {
-        organization.Name, organization.Slug, organization.Description, organization.Website, organization.PublicContactEmail
-    };
-
-    private static object PriorityOptions(IEnumerable<OrganizationPriorityOption> options) =>
-        options.OrderBy(option => option.DisplayOrder)
-            .Select(option => new { option.Priority, option.Label, option.Description, option.DisplayOrder, option.IsActive })
-            .ToArray();
-
     private static string? OptionalText(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static ServiceResult Invalid(string message) => ServiceResults.BadRequest(new { message });
+
+    private static ServiceResult Invalid(Dictionary<string, string[]> errors) =>
+        ServiceResults.BadRequest(new { message = errors.Values.First()[0], errors });
 
     private static void RecordAudit(IApplicationDbContext db, OrganizationMembership member, string eventType) =>
         db.OrganizationAuditEvents.Add(new OrganizationAuditEvent

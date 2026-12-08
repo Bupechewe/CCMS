@@ -85,6 +85,8 @@ public abstract class IntegrationTestBase : IAsyncLifetime
 
     protected string _storageRoot = string.Empty;
 
+    protected string _logRoot = string.Empty;
+
     protected readonly FailAfterCommitInterceptor _commitFault = new();
 
     protected IntegrationTestBase(SqlServerFixture sqlServer) => _sqlServer = sqlServer;
@@ -96,13 +98,16 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         var connectionString = _sqlServer.ConnectionStringFor(databaseName);
 
         _storageRoot = Path.Combine(Path.GetTempPath(), "ccms-attachment-tests", Guid.NewGuid().ToString("N"));
+        _logRoot = Path.Combine(Path.GetTempPath(), "ccms-log-tests", Guid.NewGuid().ToString("N"));
         var settings = new Dictionary<string, string?>
         {
+            ["LogFiles:Path"] = Path.Combine(_logRoot, "test-.log"),
             ["ConnectionStrings:ComplaintDatabase"] = connectionString,
             ["AttachmentStorage:RootPath"] = _storageRoot,
             // Cleanup jobs stay off so a startup run cannot race tests that call them directly.
             ["AttachmentStorage:PurgeIntervalHours"] = "0",
             ["AnonymousRetention:IntervalMinutes"] = "0",
+            ["Idempotency:CleanupIntervalMinutes"] = "0",
             ["Jwt:SigningKey"] = SigningKey,
             ["Jwt:Issuer"] = Issuer,
             ["Jwt:Audience"] = Audience,
@@ -422,6 +427,21 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         }
     }
 
+    /// <summary>The text of this test host's log files.</summary>
+    protected string ReadLog()
+    {
+        if (!Directory.Exists(_logRoot)) return string.Empty;
+        var text = new StringBuilder();
+        foreach (var file in Directory.GetFiles(_logRoot).Order())
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            text.Append(reader.ReadToEnd());
+        }
+
+        return text.ToString();
+    }
+
     protected HttpClient Client => _client ?? throw new InvalidOperationException("Test client not initialized.");
 
     protected WebApplicationFactory<Program> Factory => _factory ?? throw new InvalidOperationException("Factory not initialized.");
@@ -430,8 +450,30 @@ public abstract class IntegrationTestBase : IAsyncLifetime
     {
         _client?.Dispose();
         if (_factory is not null) await _factory.DisposeAsync();
-        if (!string.IsNullOrWhiteSpace(_storageRoot) && Directory.Exists(_storageRoot))
-            Directory.Delete(_storageRoot, recursive: true);
+        await DeleteFolderAsync(_storageRoot);
+        // The logger may still be closing its file when the host stops, so deleting waits and retries.
+        await DeleteFolderAsync(_logRoot);
         if (_databaseName.Length > 0) await _sqlServer.DropAsync(_databaseName);
+    }
+
+    private static async Task DeleteFolderAsync(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        for (var attempt = 1; attempt <= 10; attempt++)
+        {
+            try
+            {
+                if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 10)
+            {
+                await Task.Delay(100 * attempt);
+            }
+            catch (IOException)
+            {
+                return; // A temporary test folder that cannot be removed must not fail the test.
+            }
+        }
     }
 }

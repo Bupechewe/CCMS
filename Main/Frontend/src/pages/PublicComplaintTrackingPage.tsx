@@ -9,6 +9,7 @@ import ComplaintAttachments from '../components/ComplaintAttachments'
 import { DashboardHeader, WorkspacePanel } from '../components/WorkspacePanels'
 import { formatWorkspaceDate } from '../components/workspaceDate'
 import { useConfirm } from '../components/ui'
+import { ErrorReference } from '../components/ui/ErrorReference'
 
 export default function PublicComplaintTrackingPage() {
   const { reference = '' } = useParams()
@@ -46,6 +47,7 @@ function ComplaintTracking({ reference, registered, anonymous, signedIn }: {
   const [error, setError] = useState<string>()
   const [timelineError, setTimelineError] = useState<string>()
   const [messageError, setMessageError] = useState<string>()
+  const [messageFailure, setMessageFailure] = useState<unknown>()
   const [messageBody, setMessageBody] = useState('')
   const [sending, setSending] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
@@ -76,6 +78,7 @@ function ComplaintTracking({ reference, registered, anonymous, signedIn }: {
     if (!timeline || !messageBody.trim() || sending) return
     setSending(true)
     setMessageError(undefined)
+    setMessageFailure(undefined)
     try {
       const sent = await sendPublicMessage(reference, messageBody.trim(), guestToken)
       setTimeline((current) => current && {
@@ -84,6 +87,7 @@ function ComplaintTracking({ reference, registered, anonymous, signedIn }: {
       })
       setMessageBody('')
     } catch (caught) {
+      setMessageFailure(caught)
       setMessageError(axios.isAxiosError(caught) && caught.response?.status === 404
         ? 'This complaint is no longer accessible.' : 'Your response could not be sent. Try again.')
     } finally {
@@ -131,6 +135,7 @@ function ComplaintTracking({ reference, registered, anonymous, signedIn }: {
     setError(undefined)
     setTimelineError(undefined)
     setMessageError(undefined)
+    setMessageFailure(undefined)
     setLoading(true)
     if (nextToken !== submittedToken) {
       setTimeline(undefined)
@@ -201,7 +206,7 @@ function ComplaintTracking({ reference, registered, anonymous, signedIn }: {
               <label htmlFor="public-response">Additional information</label>
               <textarea id="public-response" value={messageBody} onChange={(event) => setMessageBody(event.target.value)}
                 maxLength={5000} className="form-input min-h-28" />
-              {messageError && <p role="alert" className="workspace-error">{messageError}</p>}
+              {messageError && <p role="alert" className="workspace-error">{messageError}<ErrorReference error={messageFailure} /></p>}
               <button type="submit" disabled={!messageBody.trim() || sending} className="primary-button">
                 {sending ? 'Sending…' : 'Send response'}<Send size={16} aria-hidden="true" />
               </button>

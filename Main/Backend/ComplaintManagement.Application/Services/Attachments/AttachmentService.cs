@@ -1,4 +1,6 @@
-﻿using ComplaintManagement.Application.Common;
+﻿using ComplaintManagement.Application.Services.Idempotency;
+using ComplaintManagement.Application.Mappings;
+using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Application.Security;
@@ -23,7 +25,8 @@ public interface IAttachmentService
     Task<ServiceResult> DeletePublicAsync(RequestContext ctx, string reference, long attachmentId, CancellationToken ct);
 }
 
-public sealed class AttachmentService(IApplicationDbContext db, IAttachmentStorage storage) : IAttachmentService
+public sealed class AttachmentService(
+    IApplicationDbContext db, IAttachmentStorage storage, IIdempotencyService idempotency) : IAttachmentService
 {
     public async Task<ServiceResult> ListStaffAsync(RequestContext ctx, int organizationId, int complaintId, CancellationToken ct)
     {
@@ -55,46 +58,51 @@ public sealed class AttachmentService(IApplicationDbContext db, IAttachmentStora
         var formResult = await readFile(ct);
         if (formResult.Error is not null) return formResult.Error;
         var file = formResult.File!;
-        StoredAttachment stored;
-        try
+        var content = await HashContentAsync(ctx, file, ct);
+        return await idempotency.RunAsync(ctx, $"user:{access.UserId}",
+            new { operation = "attachment", organizationId, complaintId, visibility, file.FileName, content }, async attempt =>
         {
-            await using var stream = file.OpenReadStream();
-            stored = await storage.SaveAsync(stream, file.FileName, ct);
-        }
-        catch (AttachmentValidationException ex)
-        {
-            return ServiceResults.BadRequest(new { message = ex.Message });
-        }
-        catch (IOException)
-        {
-            return ServiceResults.Problem(title: "Attachment storage is unavailable.", statusCode: 503);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return ServiceResults.Problem(title: "Attachment storage is unavailable.", statusCode: 503);
-        }
-
-        // Re-check membership, account state and current assignment after the upload has been buffered.
-        var handedOffToPersistence = false;
-        try
-        {
-            access = await GetStaffAccessAsync(organizationId, complaintId, ctx.User, db, ct);
-            if (access.Error is not null || (!access.IsStaff && !access.IsComplainant) || (visibility == "Internal" && !access.IsStaff))
+            StoredAttachment stored;
+            try
             {
-                await storage.DeleteAsync(stored.StorageKey, CancellationToken.None);
-                return access.Error ?? ServiceResults.Forbid();
+                await using var stream = file.OpenReadStream();
+                stored = await storage.SaveAsync(stream, file.FileName, ct);
+            }
+            catch (AttachmentValidationException ex)
+            {
+                return ServiceResults.BadRequest(new { message = ex.Message });
+            }
+            catch (IOException)
+            {
+                return ServiceResults.Problem(title: "Attachment storage is unavailable.", statusCode: 503);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return ServiceResults.Problem(title: "Attachment storage is unavailable.", statusCode: 503);
             }
 
-            handedOffToPersistence = true;
-            return await PersistAttachmentAsync(access.Complaint!, access.UserId, stored, visibility,
-                $"/api/organizations/{organizationId}/complaints/{complaintId}/attachments", "/download", null, db, storage, ct);
-        }
-        catch
-        {
-            if (!handedOffToPersistence)
-                await storage.DeleteAsync(stored.StorageKey, CancellationToken.None);
-            throw;
-        }
+            // Re-check membership, account state and current assignment after the upload has been buffered.
+            var handedOffToPersistence = false;
+            try
+            {
+                access = await GetStaffAccessAsync(organizationId, complaintId, ctx.User, db, ct);
+                if (access.Error is not null || (!access.IsStaff && !access.IsComplainant) || (visibility == "Internal" && !access.IsStaff))
+                {
+                    await storage.DeleteAsync(stored.StorageKey, CancellationToken.None);
+                    return access.Error ?? ServiceResults.Forbid();
+                }
+
+                handedOffToPersistence = true;
+                return await PersistAttachmentAsync(access.Complaint!, access.UserId, stored, visibility,
+                    $"/api/organizations/{organizationId}/complaints/{complaintId}/attachments", "/download", null, attempt, db, storage, ct);
+            }
+            catch
+            {
+                if (!handedOffToPersistence)
+                    await storage.DeleteAsync(stored.StorageKey, CancellationToken.None);
+                throw;
+            }
+        }, ct);
     }
 
     public async Task<ServiceResult> DownloadStaffAsync(RequestContext ctx, int organizationId, int complaintId, long attachmentId, CancellationToken ct)
@@ -151,46 +159,51 @@ public sealed class AttachmentService(IApplicationDbContext db, IAttachmentStora
         var formResult = await readFile(ct);
         if (formResult.Error is not null) return formResult.Error;
         var file = formResult.File!;
-        StoredAttachment stored;
-        try
+        var content = await HashContentAsync(ctx, file, ct);
+        return await idempotency.RunAsync(ctx, PublicComplaintAccess.RetryScope(ctx),
+            new { operation = "public-attachment", reference, file.FileName, content }, async attempt =>
         {
-            await using var stream = file.OpenReadStream();
-            stored = await storage.SaveAsync(stream, file.FileName, ct);
-        }
-        catch (AttachmentValidationException ex)
-        {
-            return ServiceResults.BadRequest(new { message = ex.Message });
-        }
-        catch (IOException)
-        {
-            return ServiceResults.Problem(title: "Attachment storage is unavailable.", statusCode: 503);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return ServiceResults.Problem(title: "Attachment storage is unavailable.", statusCode: 503);
-        }
-
-        // Guest credentials may be revoked while the Request body is being received.
-        var handedOffToPersistence = false;
-        try
-        {
-            access = await GetPublicAccessAsync(reference, ctx, db, ct);
-            if (access.Error is not null)
+            StoredAttachment stored;
+            try
             {
-                await storage.DeleteAsync(stored.StorageKey, CancellationToken.None);
-                return access.Error;
+                await using var stream = file.OpenReadStream();
+                stored = await storage.SaveAsync(stream, file.FileName, ct);
+            }
+            catch (AttachmentValidationException ex)
+            {
+                return ServiceResults.BadRequest(new { message = ex.Message });
+            }
+            catch (IOException)
+            {
+                return ServiceResults.Problem(title: "Attachment storage is unavailable.", statusCode: 503);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return ServiceResults.Problem(title: "Attachment storage is unavailable.", statusCode: 503);
             }
 
-            handedOffToPersistence = true;
-            return await PersistAttachmentAsync(access.Complaint!, access.UserId, stored, "Public",
-                $"/api/public/complaints/{reference}/attachments", string.Empty, ctx, db, storage, ct);
-        }
-        catch
-        {
-            if (!handedOffToPersistence)
-                await storage.DeleteAsync(stored.StorageKey, CancellationToken.None);
-            throw;
-        }
+            // Guest credentials may be revoked while the Request body is being received.
+            var handedOffToPersistence = false;
+            try
+            {
+                access = await GetPublicAccessAsync(reference, ctx, db, ct);
+                if (access.Error is not null)
+                {
+                    await storage.DeleteAsync(stored.StorageKey, CancellationToken.None);
+                    return access.Error;
+                }
+
+                handedOffToPersistence = true;
+                return await PersistAttachmentAsync(access.Complaint!, access.UserId, stored, "Public",
+                    $"/api/public/complaints/{reference}/attachments", string.Empty, ctx, attempt, db, storage, ct);
+            }
+            catch
+            {
+                if (!handedOffToPersistence)
+                    await storage.DeleteAsync(stored.StorageKey, CancellationToken.None);
+                throw;
+            }
+        }, ct);
     }
 
     public async Task<ServiceResult> DownloadPublicAsync(RequestContext ctx, string reference, long attachmentId, CancellationToken ct)
@@ -227,9 +240,17 @@ public sealed class AttachmentService(IApplicationDbContext db, IAttachmentStora
         return ServiceResults.NoContent();
     }
 
+    /// <summary>Identifies the uploaded bytes for retry safety. Skipped when no key was sent.</summary>
+    private static async Task<string> HashContentAsync(RequestContext ctx, UploadedFile file, CancellationToken ct)
+    {
+        if (ctx.IdempotencyKey is null) return string.Empty;
+        await using var stream = file.OpenReadStream();
+        return Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream, ct));
+    }
+
     private static async Task<ServiceResult> PersistAttachmentAsync(
         Complaint complaint, int? userId, StoredAttachment stored, string visibility, string resourceLocation,
-        string locationSuffix, RequestContext? publicContext, IApplicationDbContext db, IAttachmentStorage storage, CancellationToken ct)
+        string locationSuffix, RequestContext? publicContext, IdempotentAttempt attempt, IApplicationDbContext db, IAttachmentStorage storage, CancellationToken ct)
     {
         var commitAttempted = false;
         try
@@ -284,9 +305,12 @@ public sealed class AttachmentService(IApplicationDbContext db, IAttachmentStora
                 EventType = "ComplaintAttachmentUploaded", OccurredAt = now
             });
             await db.SaveChangesAsync(ct);
+            var location = $"{resourceLocation}/{attachment.Id}{locationSuffix}";
+            var created = attachment.ToResponse();
+            await attempt.SaveAsync(201, location, created, ct);
             commitAttempted = true;
             await transaction.CommitAsync(ct);
-            return ServiceResults.Created($"{resourceLocation}/{attachment.Id}{locationSuffix}", ToResponse(attachment));
+            return ServiceResults.Created(location, created);
         }
         catch
         {
@@ -346,11 +370,6 @@ public sealed class AttachmentService(IApplicationDbContext db, IAttachmentStora
             return new StaffAccess(null, false, false, null, ServiceResults.Forbid());
         return new StaffAccess(complaint, isAdmin || isAssignedHandler, isComplainant, userId, null);
     }
-
-    private static object ToResponse(ComplaintAttachment a) => new
-    {
-        a.Id, a.OriginalFileName, a.ContentType, a.SizeBytes, a.Sha256Hash, a.Visibility, a.CreatedAt
-    };
 
     private static void MarkDeleted(ComplaintAttachment attachment, int? actorUserId, string? reason)
     {

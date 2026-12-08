@@ -1,4 +1,5 @@
-﻿using ComplaintManagement.Application.Common;
+﻿using ComplaintManagement.Application.Validators;
+using ComplaintManagement.Application.Common;
 using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Application.DTOs;
 using ComplaintManagement.Application.Interfaces;
@@ -63,7 +64,7 @@ public sealed class MembershipService(IApplicationDbContext db) : IMembershipSer
     public async Task<ServiceResult> PatchOrganizationsMembersRole(RequestContext ctx, int organizationId, int membershipId, UpdateOrganizationMembershipRoleRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(ctx.User, out var actorUserId)) return ServiceResults.Unauthorized();
-        var errors = Validate(request);
+        var errors = UpdateOrganizationMembershipRoleRequestValidator.Instance.Check(request);
         if (errors.Count > 0) return ServiceResults.ValidationProblem(errors);
         if (!OrganizationRole.TryNormalize(request.Role, out var requestedRole) ||
             requestedRole is OrganizationRole.Owner or OrganizationRole.LegacyMember)
@@ -177,7 +178,7 @@ public sealed class MembershipService(IApplicationDbContext db) : IMembershipSer
     public async Task<ServiceResult> PostOrganizationsOwnershipTransfer(RequestContext ctx, int organizationId, TransferOrganizationOwnershipRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(ctx.User, out var actorUserId)) return ServiceResults.Unauthorized();
-        var errors = Validate(request);
+        var errors = TransferOrganizationOwnershipRequestValidator.Instance.Check(request);
         if (errors.Count > 0) return ServiceResults.ValidationProblem(errors);
         var actorEligible = await db.Users.AsNoTracking().AnyAsync(u =>
             u.Id == actorUserId && u.IsActive && u.EmailConfirmed, ct);

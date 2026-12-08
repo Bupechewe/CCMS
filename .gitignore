@@ -8,3 +8,6 @@ ccms-private-storage/
 # Build output
 **/bin/
 **/obj/
+
+# Rolling log files written by the API
+**/ComplaintManagement.Api/logs/
