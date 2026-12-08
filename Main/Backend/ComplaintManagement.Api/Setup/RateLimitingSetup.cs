@@ -13,6 +13,8 @@ internal static class RateLimitingSetup
             AddPerAddressPolicy(options, "public-intake", 20);
             AddPerAddressPolicy(options, "attachments", 30);
             AddPerAddressPolicy(options, "client-errors", 10);
+            // Opening live connections. Generous, because an office shares one address.
+            AddPerAddressPolicy(options, "live", 120);
         });
 
     private static void AddPerAddressPolicy(

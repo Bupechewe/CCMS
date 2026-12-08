@@ -2,7 +2,6 @@ import axios from 'axios'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   BarChart3,
-  Bell,
   ClipboardList,
   ClipboardPlus,
   LayoutDashboard,
@@ -24,13 +23,16 @@ import {
 import { AuthProvider } from '../stores/auth/AuthContext'
 import { QueryProvider } from './QueryProvider'
 import { ConfirmProvider, ErrorBoundary, Menu, Skeleton, TabLinks, ToastProvider, useConfirm } from '../components/ui'
-import { useUnreadCount } from '../hooks/useUnreadCount'
+import NotificationBell from '../components/NotificationBell'
+import { LiveUpdatesProvider } from '../features/live/LiveUpdatesProvider'
+import { useLiveQueue } from '../features/live/live-context'
 import ProtectedRoute from '../features/auth/ProtectedRoute'
 import { useAuth } from '../stores/auth/useAuth'
 import { OrganizationProvider } from '../stores/organizations/OrganizationProvider'
 import { revokeSessions } from '../api/auth'
 import { useActiveOrganization } from '../stores/organizations/useActiveOrganization'
 import { canAdminister, getWorkspaceRole, workspaceRoleLabel } from '../stores/organizations/workspaceRoles'
+import { acceptsOrganizationParameter } from '../stores/organizations/organization-parameter'
 import { ComplaintPortalEntryPage, CreateOrganizationEntryPage, PublicLandingPage } from '../pages/PublicEntryPages'
 import '../styles/App.css'
 
@@ -100,10 +102,11 @@ function AppShell() {
   const confirm = useConfirm()
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
-  const requestedOrganization = pathname === '/dashboard' || pathname === '/settings/setup'
+  const requestedOrganization = acceptsOrganizationParameter(pathname)
     ? new URLSearchParams(search).get('organization') : null
   const requestedWorkspaceUnavailable = requestedOrganization !== null && Number(requestedOrganization) !== activeOrganization?.id
-  const personalRoute = pathname === '/account' || pathname === '/my-complaints' || pathname === '/organizations/new'
+  const personalRoute = pathname === '/account' || pathname === '/my-complaints' || pathname === '/organizations/new' ||
+    pathname === '/notifications'
 
   const role = getWorkspaceRole(activeOrganization?.role)
   const permits = (permission: string, legacy: boolean) =>
@@ -149,7 +152,7 @@ function AppShell() {
     { to: '/settings/workflows', label: 'Workflows' },
   ]
   const onSettingsPage = administer && settingsTabs.some((tab) => tab.to === pathname)
-  const unread = useUnreadCount(role !== 'none' ? activeOrganization?.id : undefined, pathname)
+  useLiveQueue(permits('ViewOrganizationComplaints', canAdminister(role) || role === 'member') ? activeOrganization?.id : undefined)
   const initials = (user?.fullName ?? '?').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join('')
 
   async function switchOrganization(id: number) {
@@ -310,12 +313,7 @@ function AppShell() {
                 </select>
               </div>
             )}
-            {role !== 'none' && (
-              <NavLink to="/notifications" className="ui-button ui-button-secondary relative px-3" aria-label={`Notifications, ${unread} unread`}>
-                <Bell size={20} aria-hidden="true" />
-                {unread > 0 && <span className="absolute -right-1.5 -top-1.5 min-w-5 rounded-full bg-danger px-1 text-center text-xs font-bold leading-5 text-white" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
-              </NavLink>
-            )}
+            <NotificationBell />
             <Menu
               label="Account menu"
               trigger={<><span className="flex h-7 w-7 items-center justify-center rounded-full bg-tint text-xs font-bold text-primary" aria-hidden="true">{initials || <UserRound size={14} />}</span><ChevronDown size={16} aria-hidden="true" /></>}
@@ -363,7 +361,7 @@ function AppShell() {
                 <Route path="/complaints/:complaintId" element={organizationRoute(canViewQueue, <ComplaintDetailPage />)} />
                 <Route path="/work-history" element={organizationRoute(role === 'handler', <ComplaintsPage historyOnly />)} />
                 <Route path="/analytics" element={organizationRoute(canViewReports, <ReportsPage mode="analytics" />)} />
-                <Route path="/notifications" element={organizationRoute(role !== 'none', <NotificationsPage />)} />
+                <Route path="/notifications" element={<NotificationsPage />} />
                 <Route path="/reports" element={organizationRoute(canViewReports, <ReportsPage />)} />
                 <Route path="/settings" element={organizationRoute(administer, <OrganizationSettingsPage />)} />
                 <Route path="/settings/profile" element={organizationRoute(administer, <OrganizationProfilePage />)} />
@@ -413,9 +411,11 @@ function App() {
               path="/*"
               element={
                 <ProtectedRoute>
-                  <OrganizationProvider>
-                    <AppShell />
-                  </OrganizationProvider>
+                  <LiveUpdatesProvider>
+                    <OrganizationProvider>
+                      <AppShell />
+                    </OrganizationProvider>
+                  </LiveUpdatesProvider>
                 </ProtectedRoute>
               }
             />

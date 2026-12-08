@@ -15,7 +15,7 @@ public interface IInAppNotificationService
     Task<ServiceResult> MarkReadAsync(RequestContext ctx, int organizationId, long notificationId, CancellationToken ct);
 }
 
-public sealed class InAppNotificationService(IApplicationDbContext db) : IInAppNotificationService
+public sealed class InAppNotificationService(IApplicationDbContext db, ILiveSignals signals) : IInAppNotificationService
 {
     public async Task<ServiceResult> ListAsync(RequestContext ctx, int organizationId, int? limit, long? beforeId, bool? unreadOnly, CancellationToken ct)
     {
@@ -123,6 +123,9 @@ public sealed class InAppNotificationService(IApplicationDbContext db) : IInAppN
                 setters => setters.SetProperty(
                     n => n.ReadAt, (DateTime?)now),
                 ct);
+
+        // A set-based update, so the person's other open tabs are told here.
+        if (updated > 0) signals.Publish(LiveSignalBatch.Inbox(userId.Value));
 
         if (updated == 0)
         {

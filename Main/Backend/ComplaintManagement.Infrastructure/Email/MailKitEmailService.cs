@@ -26,16 +26,14 @@ public class MailKitEmailService(
         message.From.Add(new MailboxAddress(settings.SenderName, settings.SenderEmail));
         message.To.Add(MailboxAddress.Parse(recipient));
 
-        using var client = new SmtpClient();
+        using var client = new SmtpClient { Timeout = 30_000 };
         var stage = "connect";
         try
         {
-            var security = settings.SmtpPort == 465
-                ? SecureSocketOptions.SslOnConnect
-                : SecureSocketOptions.StartTls;
-            await client.ConnectAsync(settings.SmtpHost.Trim(), settings.SmtpPort, security, cancellationToken);
+            await client.ConnectAsync(settings.SmtpHost.Trim(), settings.SmtpPort, Security(settings), cancellationToken);
             stage = "authenticate";
-            await client.AuthenticateAsync(settings.SmtpUsername, settings.SmtpPassword, cancellationToken);
+            if (settings.Authenticates)
+                await client.AuthenticateAsync(settings.SmtpUsername, settings.SmtpPassword, cancellationToken);
             stage = "send";
             await client.SendAsync(new SmtpSendRequest(message), cancellationToken);
         }
@@ -58,4 +56,13 @@ public class MailKitEmailService(
             logger.LogDebug("SMTP connection closed after the relay accepted the message.");
         }
     }
+
+    private static SecureSocketOptions Security(EmailOptions settings) =>
+        settings.SecurityMode?.Trim().ToUpperInvariant() switch
+        {
+            "NONE" => SecureSocketOptions.None,
+            "STARTTLS" => SecureSocketOptions.StartTls,
+            "SSLONCONNECT" => SecureSocketOptions.SslOnConnect,
+            _ => settings.SmtpPort == 465 ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls
+        };
 }

@@ -8,6 +8,7 @@ import {
   Send,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router'
+import { useLiveComplaint } from '../features/live/live-context'
 import { useComplaintDetail } from '../hooks/useComplaints'
 import {
   useComplaintMessages,
@@ -65,6 +66,7 @@ function ComplaintDetail({ complaintId }: { complaintId: number }) {
   const role = getWorkspaceRole(activeOrganization?.role)
   const priorityOptions = usePriorityOptions(validId && role !== 'none' && role !== 'complainant' ? activeOrganization?.id : undefined)
   const messages = useComplaintMessages(validId ? complaintId : null)
+  const liveVersion = useLiveComplaint(activeOrganization?.id, validId ? complaintId : undefined)
   const createMessage = useCreateComplaintMessage(validId ? complaintId : 0)
   const updatePriority = useUpdateComplaintPriority(validId ? complaintId : 0)
   const updateStatus = useUpdateComplaintStatus(validId ? complaintId : 0)
@@ -86,7 +88,9 @@ function ComplaintDetail({ complaintId }: { complaintId: number }) {
 
   if (detail.isPending) return <Skeleton label="Loading complaint details..." rows={6} />
 
-  if (detail.isError) {
+  // A failed background refresh keeps what is on screen, unless access to the complaint has ended.
+  const accessEnded = axios.isAxiosError(detail.error) && [403, 404].includes(detail.error.response?.status ?? 0)
+  if (detail.isError && (!detail.data || accessEnded)) {
     return (
       <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5">
         <div className="flex gap-3 text-red-700"><AlertCircle size={20} aria-hidden="true" /><div><h1 className="font-semibold">Unable to load complaint</h1><p className="mt-1 text-sm">The complaint may be unavailable or outside your permissions.</p></div></div>
@@ -218,6 +222,7 @@ function ComplaintDetail({ complaintId }: { complaintId: number }) {
             <ComplaintAttachments
               scope={{ kind: 'staff', organizationId: activeOrganization.id, complaintId }}
               canManageInternal={complaint.canWriteStaffMessages}
+              liveVersion={liveVersion}
               onChanged={() => void queryClient.invalidateQueries({
                 queryKey: ['organization', activeOrganization.id, 'complaint-activity', complaintId],
               })}

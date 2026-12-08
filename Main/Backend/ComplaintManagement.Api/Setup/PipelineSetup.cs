@@ -15,7 +15,7 @@ internal static class PipelineSetup
     //   7. Authentication, then rate limiting, then authorization.
     //   8. Complaint boundary: blocks a submitter from working a complaint they raised, and blocks changes
     //      to anonymous complaints whose content has been purged. It reads the route values from step 5.
-    //   9. Controllers.
+    //   9. Controllers and the live-update hub.
     internal static void UseCcmsPipeline(this WebApplication app)
     {
         app.UseCcmsApiDocs();
@@ -31,5 +31,6 @@ internal static class PipelineSetup
         app.UseAuthorization();
         app.Use(OrganizationComplaintBoundary.InvokeAsync);
         app.MapControllers();
+        app.MapCcmsLiveUpdates();
     }
 }

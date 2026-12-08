@@ -16,7 +16,7 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207233932_AddRetrySafetyAndAccountAudit";
+    public override string LastMigrationId => "20261208003541_AddAccountNotificationPreferences";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1296,7 +1296,7 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("InAppEnabled")
                     .HasColumnType("bit");
 
-                b.Property<int>("OrganizationId")
+                b.Property<int?>("OrganizationId")
                     .HasColumnType("int");
 
                 b.Property<DateTime>("UpdatedAt")
@@ -1993,8 +1993,7 @@ partial class ComplaintDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("ComplaintManagement.Domain.Entities.Organization", null)
                     .WithMany()
                     .HasForeignKey("OrganizationId")
-                    .OnDelete(DeleteBehavior.NoAction)
-                    .IsRequired();
+                    .OnDelete(DeleteBehavior.NoAction);
 
                 b.HasOne("ComplaintManagement.Domain.Entities.User", null)
                     .WithMany()

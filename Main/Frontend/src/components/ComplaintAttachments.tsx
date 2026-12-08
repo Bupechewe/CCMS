@@ -11,11 +11,13 @@ import { ErrorReference } from './ui/ErrorReference'
 
 const fileLimit = 10 * 1024 * 1024
 
-export default function ComplaintAttachments({ scope, canManageInternal = false, anonymous = false, onChanged }: {
+export default function ComplaintAttachments({ scope, canManageInternal = false, anonymous = false, onChanged, liveVersion = 0 }: {
   scope: AttachmentScope
   canManageInternal?: boolean
   anonymous?: boolean
   onChanged?: () => void
+  /** Grows when the complaint changed elsewhere, so the list is read again. */
+  liveVersion?: number
 }) {
   const confirm = useConfirm()
   const organizationId = scope.kind === 'staff' ? scope.organizationId : undefined
@@ -46,7 +48,7 @@ export default function ComplaintAttachments({ scope, canManageInternal = false,
       .catch(() => { if (!controller.signal.aborted) setLoadFailed(true) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [target, refreshCount])
+  }, [target, refreshCount, liveVersion])
 
   function retryList() {
     setLoading(true)

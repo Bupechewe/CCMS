@@ -5,6 +5,7 @@ import type { OrganizationMembership } from '../../api/auth'
 import type { ReactNode } from 'react'
 import { useOrganizations } from '../../hooks/useOrganizations'
 import { OrganizationContext } from './organization-context'
+import { acceptsOrganizationParameter } from './organization-parameter'
 
 const olderTenantKeys = new Set([
   'complaints', 'complaint', 'complaint-messages', 'complaint-lifecycle',
@@ -14,7 +15,7 @@ const olderTenantKeys = new Set([
 export function OrganizationProvider({ children }: { children: ReactNode }) {
   const { pathname, search } = useLocation()
   const [selectedId, setSelectedId] = useState<number | null>(() => {
-    if (pathname !== '/dashboard' && pathname !== '/settings/setup') return null
+    if (!acceptsOrganizationParameter(pathname)) return null
     const requested = Number(new URLSearchParams(search).get('organization'))
     return Number.isSafeInteger(requested) && requested > 0 ? requested : null
   })

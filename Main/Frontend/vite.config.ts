@@ -14,7 +14,11 @@ function contentSecurityPolicy(): Plugin {
     apply: 'build',
     configResolved(config) {
       const base = loadEnv(config.mode, config.envDir || config.root, 'VITE_').VITE_API_BASE_URL?.trim()
-      if (base?.startsWith('http')) apiOrigin = ` ${new URL(base).origin}`
+      // The live connection upgrades to a WebSocket on the same host.
+      if (base?.startsWith('http')) {
+        const { origin } = new URL(base)
+        apiOrigin = ` ${origin} ${origin.replace(/^http/, 'ws')}`
+      }
     },
     transformIndexHtml: () => [{
       tag: 'meta',
@@ -49,6 +53,7 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:5147',
         changeOrigin: true,
+        ws: true,
       },
     },
   },

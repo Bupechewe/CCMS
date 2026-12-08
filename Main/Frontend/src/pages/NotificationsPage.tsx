@@ -1,20 +1,21 @@
-import { Skeleton } from '../components/ui'
-import { useEffect, useState } from 'react'
-import axios from 'axios'
-import { Bell, CheckCheck, RefreshCw } from 'lucide-react'
-import { Link } from 'react-router'
+import { useState } from 'react'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Bell, CheckCheck } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router'
 import {
-  getNotifications,
   getNotificationPreferences,
-  getUnreadCount,
-  markNotificationRead,
+  getNotifications,
+  markAllNotificationsRead,
+  openNotification,
   updateNotificationPreferences,
-  type InAppNotification,
+  type AccountNotification,
   type NotificationPreferences,
 } from '../api/notifications'
-import { useActiveOrganization } from '../stores/organizations/useActiveOrganization'
-
+import { Badge, Button, EmptyState, ErrorReference, shortReference, Skeleton, usePageTitle, useToast } from '../components/ui'
 import { DEFAULT_TIME_ZONE } from '../config/timeZone'
+import { useUnreadCount } from '../hooks/useUnreadCount'
+import { useAuth } from '../stores/auth/useAuth'
+import { useActiveOrganization } from '../stores/organizations/useActiveOrganization'
 
 function formatDate(value: string): string {
   const date = new Date(value)
@@ -23,144 +24,185 @@ function formatDate(value: string): string {
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: DEFAULT_TIME_ZONE }).format(date)
 }
 
+const unavailableMessage = 'This complaint is no longer available to you.'
+
 export default function NotificationsPage() {
-  const { activeOrganization } = useActiveOrganization()
-  const organizationId = activeOrganization?.id
-  const [notifications, setNotifications] = useState<InAppNotification[]>([])
-  const [unreadCount, setUnreadCount] = useState<number | null>(null)
-  const [preferences, setPreferences] = useState<NotificationPreferences | null>(null)
-  const [nextBeforeId, setNextBeforeId] = useState<number | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  usePageTitle('Notifications')
+  const { user } = useAuth()
+  const { activeOrganization, selectOrganization } = useActiveOrganization()
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const toast = useToast()
+  const unread = useUnreadCount(useLocation().pathname)
+  const [notice, setNotice] = useState<string>()
 
-  async function load(reset = true) {
-    if (!organizationId) return
-    setLoading(true)
-    setError(null)
-    try {
-      const [list, count, preferenceValues] = await Promise.all([
-        getNotifications(organizationId, {
-          limit: 20,
-          beforeId: reset ? undefined : nextBeforeId ?? undefined,
-        }),
-        getUnreadCount(organizationId),
-        getNotificationPreferences(organizationId),
-      ])
-      setNotifications((current) => reset ? list.items : [...current, ...list.items])
-      setNextBeforeId(list.nextBeforeId)
-      setUnreadCount(count)
-      setPreferences(preferenceValues)
-    } catch (caught) {
-      setError(
-        axios.isAxiosError(caught) && caught.response?.status === 403
-          ? 'This account cannot access notifications for the active organization.'
-          : 'Notifications are temporarily unavailable.',
-      )
-    } finally {
-      setLoading(false)
-    }
-  }
+  const inbox = useInfiniteQuery({
+    queryKey: ['notifications', 'list', user?.id],
+    queryFn: ({ pageParam }) => getNotifications(pageParam),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (page) => page.nextBeforeId ?? undefined,
+    retry: false,
+  })
+  const items = inbox.data?.pages.flatMap((page) => page.items) ?? []
+  const refreshInbox = () => queryClient.invalidateQueries({ queryKey: ['notifications'] })
 
-  useEffect(() => {
-    if (!organizationId) return
-
-    void Promise.resolve().then(async () => {
-      setLoading(true)
-      setError(null)
-      try {
-        const [list, count, preferenceValues] = await Promise.all([
-          getNotifications(organizationId, { limit: 20 }),
-          getUnreadCount(organizationId),
-          getNotificationPreferences(organizationId),
-        ])
-        setNotifications(list.items)
-        setNextBeforeId(list.nextBeforeId)
-        setUnreadCount(count)
-        setPreferences(preferenceValues)
-      } catch (caught) {
-        setError(axios.isAxiosError(caught) && caught.response?.status === 403
-          ? 'This account cannot access notifications for the active organization.'
-          : 'Notifications are temporarily unavailable.')
-      } finally {
-        setLoading(false)
+  const open = useMutation({
+    mutationFn: (item: AccountNotification) => openNotification(item.id),
+    onMutate: () => setNotice(undefined),
+    onSuccess: async (opened) => {
+      void refreshInbox()
+      if (opened.destination === 'tracking' && opened.reference) {
+        void navigate(`/public/complaints/${encodeURIComponent(opened.reference)}/track?mode=registered`)
+      } else if (opened.destination === 'complaint' && opened.organizationId && opened.complaintId) {
+        const selection = opened.organizationId === activeOrganization?.id
+          ? undefined
+          : selectOrganization(opened.organizationId)
+        void navigate(`/complaints/${opened.complaintId}`)
+        await selection
+      } else {
+        setNotice(unavailableMessage)
       }
-    })
-  }, [organizationId])
+    },
+  })
 
-  async function markRead(notification: InAppNotification) {
-    if (!organizationId || notification.readAt) return
-    setBusy(true)
-    setError(null)
-    try {
-      const result = await markNotificationRead(organizationId, notification.id)
-      setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, readAt: result.readAt } : item))
-      setUnreadCount((current) => current == null ? null : Math.max(0, current - 1))
-    } catch {
-      setError('Unable to mark this notification as read.')
-    } finally {
-      setBusy(false)
-    }
-  }
+  const markAll = useMutation({
+    mutationFn: markAllNotificationsRead,
+    onSuccess: async () => {
+      await refreshInbox()
+      toast.success('All notifications marked as read.')
+    },
+  })
 
-  async function savePreferences() {
-    if (!organizationId || !preferences) return
-    setBusy(true)
-    setError(null)
-    try {
-      const saved = await updateNotificationPreferences(
-        organizationId,
-        preferences.emailEnabled,
-        preferences.inAppEnabled,
-      )
-      setPreferences(saved)
-    } catch {
-      setError('Unable to save notification preferences.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (!activeOrganization) {
-    return <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">Select an organization to view notifications.</div>
-  }
+  const failure = open.error ?? markAll.error
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-link">{activeOrganization.name}</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Notifications</h1><p className="mt-2 text-sm text-slate-600">{unreadCount == null ? 'Unread status unavailable' : `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}`}</p></div><button type="button" disabled={loading} onClick={() => void load(true)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700"><RefreshCw size={16} aria-hidden="true" />Refresh</button></header>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight text-slate-900">Notifications</h1>
+          <p className="mt-2 text-sm text-slate-600" role="status">{unread} unread notification{unread === 1 ? '' : 's'}</p>
+        </div>
+        <Button variant="secondary" busy={markAll.isPending} busyLabel="Marking…" disabled={unread === 0} onClick={() => markAll.mutate()}>
+          <CheckCheck size={16} aria-hidden="true" />Mark all as read
+        </Button>
+      </header>
 
-      {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
+      {notice && <p role="alert" className="workspace-error">{notice}</p>}
+      {failure != null && <p role="alert" className="workspace-error">Unable to update your notifications. Try again.<ErrorReference error={failure} /></p>}
 
-      {preferences && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 className="font-semibold text-slate-900">Notification preferences</h2><div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="flex items-start gap-3 rounded-xl border border-slate-200 p-4"><input type="checkbox" checked={preferences.emailEnabled} disabled={busy} onChange={(event) => setPreferences({ ...preferences, emailEnabled: event.target.checked })} /><span><span className="block text-sm font-semibold text-slate-800">Email notifications</span><span className="mt-1 block text-xs text-slate-500">Receive eligible complaint events by email.</span></span></label><label className="flex items-start gap-3 rounded-xl border border-slate-200 p-4"><input type="checkbox" checked={preferences.inAppEnabled} disabled={busy} onChange={(event) => setPreferences({ ...preferences, inAppEnabled: event.target.checked })} /><span><span className="block text-sm font-semibold text-slate-800">In-app notifications</span><span className="mt-1 block text-xs text-slate-500">Keep events available in this notification inbox.</span></span></label></div><button type="button" disabled={busy} onClick={() => void savePreferences()} className="primary-button mt-4">{busy ? 'Saving...' : 'Save preferences'}</button></section>
-      )}
-
-      <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 px-6 py-5"><h2 className="flex items-center gap-2 font-semibold text-slate-900"><Bell size={18} aria-hidden="true" />Inbox</h2></div>
-        <div className="px-6 py-5">
-          {loading && notifications.length === 0 ? (
+      <section className="ui-card" aria-labelledby="inbox-heading">
+        <h2 id="inbox-heading" className="flex items-center gap-2 font-semibold text-slate-900"><Bell size={18} aria-hidden="true" />Inbox</h2>
+        <div className="mt-3">
+          {inbox.isPending ? (
             <Skeleton label="Loading notifications..." rows={4} />
-          ) : notifications.length === 0 ? (
-            <p className="text-sm text-slate-500">No notifications in this organization.</p>
+          ) : inbox.isError && items.length === 0 ? (
+            <div role="alert" className="workspace-error">
+              Notifications are temporarily unavailable.<ErrorReference error={inbox.error} />
+              <Button variant="secondary" onClick={() => void inbox.refetch()}>Try again</Button>
+            </div>
+          ) : items.length === 0 ? (
+            <EmptyState title="No notifications yet">Updates about your complaints and your work appear here.</EmptyState>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {notifications.map((notification) => (
-                <li key={notification.id} className={`py-4 ${notification.readAt ? '' : 'bg-tint/40'}`}>
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="font-medium text-slate-800">{notification.eventType}</p>
-                      <p className="mt-1 text-xs text-slate-500">{formatDate(notification.createdAt)}</p>
-                      {notification.complaintId && <Link to={`/complaints/${notification.complaintId}`} className="mt-2 inline-flex text-sm font-semibold text-link">Open complaint</Link>}
-                    </div>
-                    <button type="button" disabled={busy || Boolean(notification.readAt)} onClick={() => void markRead(notification)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700"><CheckCheck size={14} aria-hidden="true" />{notification.readAt ? 'Read' : 'Mark read'}</button>
+              {items.map((item) => (
+                <li key={item.id} className={`flex flex-wrap items-start justify-between gap-3 px-3 py-4 ${item.readAt ? '' : 'bg-tint/40'}`}>
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-800">
+                      {item.eventName}
+                      {!item.readAt && <Badge>New</Badge>}
+                    </p>
+                    {item.available ? (
+                      <p className="mt-1 break-words text-sm text-slate-700">
+                        {item.title}
+                        {item.reference && <> · <span title={item.reference}>{shortReference(item.reference)}</span></>}
+                      </p>
+                    ) : <p className="mt-1 text-sm text-slate-600">{unavailableMessage}</p>}
+                    <p className="mt-1 text-xs text-slate-500">
+                      {item.organizationName && `${item.organizationName} · `}{formatDate(item.createdAt)}
+                    </p>
                   </div>
+                  <Button variant="secondary" disabled={open.isPending} onClick={() => open.mutate(item)}
+                    aria-label={`Open: ${item.eventName}${item.title ? `, ${item.title}` : ''}`}>
+                    Open
+                  </Button>
                 </li>
               ))}
             </ul>
           )}
-          {nextBeforeId && <button type="button" disabled={loading} onClick={() => void load(false)} className="mt-5 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700">Load more</button>}
+          {inbox.hasNextPage && (
+            <Button variant="secondary" className="mt-4" busy={inbox.isFetchingNextPage} busyLabel="Loading…" onClick={() => void inbox.fetchNextPage()}>
+              Load more
+            </Button>
+          )}
         </div>
       </section>
+
+      {activeOrganization && (
+        <PreferencesCard
+          key={activeOrganization.id}
+          organizationId={activeOrganization.id}
+          title={`Preferences for ${activeOrganization.name}`}
+          description="Applies to everything about complaints in this organization."
+        />
+      )}
+      <PreferencesCard
+        key="account"
+        organizationId={null}
+        title={activeOrganization ? 'Preferences for other organizations' : 'Notification preferences'}
+        description="Applies to complaints you made to organizations you are not a member of."
+      />
     </div>
+  )
+}
+
+function PreferencesCard({ organizationId, title, description }: { organizationId: number | null; title: string; description: string }) {
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const userId = useAuth().user?.id
+  const queryKey = ['notification-preferences', userId, organizationId]
+  const preferences = useQuery({ queryKey, queryFn: () => getNotificationPreferences(organizationId), retry: false })
+  const [draft, setDraft] = useState<NotificationPreferences>()
+  const values = draft ?? preferences.data
+  const save = useMutation({
+    mutationFn: (next: NotificationPreferences) => updateNotificationPreferences(organizationId, next.emailEnabled, next.inAppEnabled),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(queryKey, saved)
+      setDraft(undefined)
+      toast.success('Notification preferences saved.')
+    },
+  })
+
+  return (
+    <section className="ui-card" aria-label={title}>
+      <h2 className="font-semibold text-slate-900">{title}</h2>
+      <p className="mt-1 text-sm text-slate-600">{description}</p>
+      {preferences.isError ? (
+        <p role="alert" className="workspace-error mt-3">Unable to load these preferences.<ErrorReference error={preferences.error} /></p>
+      ) : !values ? (
+        <div className="mt-3"><Skeleton label="Loading preferences..." rows={2} /></div>
+      ) : (
+        <>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {([
+              ['emailEnabled', 'Email notifications', 'Send updates to your email address.'],
+              ['inAppEnabled', 'In-app notifications', 'Keep updates in this inbox.'],
+            ] as const).map(([field, label, hint]) => (
+              <label key={field} className="flex items-start gap-3 rounded-xl border border-slate-200 p-4">
+                <input type="checkbox" name={field} checked={values[field]} disabled={save.isPending}
+                  onChange={(event) => setDraft({ ...values, [field]: event.target.checked })} />
+                <span>
+                  <span className="block text-sm font-semibold text-slate-800">{label}</span>
+                  <span className="mt-1 block text-xs text-slate-500">{hint}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {save.isError && <p role="alert" className="workspace-error mt-3">Unable to save these preferences.<ErrorReference error={save.error} /></p>}
+          <Button className="mt-4" busy={save.isPending} busyLabel="Saving…" disabled={!draft} onClick={() => save.mutate(values)}>
+            Save preferences
+          </Button>
+        </>
+      )}
+    </section>
   )
 }

@@ -63,6 +63,39 @@ today; how they are served is decided together with the provider.
 `Security:HstsMaxAgeDays` (default 30) sets how long browsers insist on HTTPS. It applies in the production
 environment only. Raise it once HTTPS has been stable for a while.
 
+### Email and notification delivery
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `Email:SmtpHost`, `Email:SmtpPort` | Mail server | none; port `587` |
+| `Email:SecurityMode` | `StartTls`, `SslOnConnect`, or empty to choose by port. `None` is for local testing and is refused in production | empty |
+| `Email:SmtpUsername`, `Email:SmtpPassword` | Mail account. Keep the password out of Git | none |
+| `Email:SenderEmail`, `Email:SenderName` | From address and name | none |
+| `Email:VerificationBaseUrl` | Address of the web application, used for links in emails | none |
+| `NotificationDelivery:Enabled` | Sends queued notification emails | `false` |
+| `NotificationDelivery:MaxAttempts` | Tries before an email is given up (1 to 10) | `5` |
+
+While delivery is off, notification emails are queued. Turning it on sends the whole queue, so check how old it is
+first. Account emails (verification, password reset, invitations) are sent at once and do not use this switch.
+See `EMAIL-TESTING.md` for local testing.
+
+### Live updates (`LiveUpdates`)
+
+Open pages are told that something changed over a connection to `/api/hubs/live`.
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `LiveUpdates:SessionCheckSeconds` | How often open connections are checked for a session that has ended | `15` |
+
+* Let the proxy pass WebSocket upgrades for `/api/hubs/live`. Without them the application still works, more slowly.
+* A browser cannot add a header to a WebSocket, so the sign-in token is in the `access_token` query value of this
+  address. The application's logs never record query strings. Configure the proxy or host so that its access logs
+  do not record them either.
+* `connect-src 'self'` covers the connection when the web application and API share one site. For an API on another
+  address, add both its `https://` and `wss://` forms.
+* Connections are tracked in memory, so run one application server. More than one needs a shared SignalR backplane
+  and sticky sessions.
+
 ## Other settings with defaults
 
 | Setting | Meaning | Default |
@@ -87,5 +120,7 @@ When someone reports an error, ask for the "Reference" shown on the screen and s
 
 ## Upgrading the database
 
-This release adds three tables: encryption keys, retry records and sign-in audit records. Back up the database,
-then apply the migrations before starting the new version.
+Back up the database, then apply the migrations before starting the new version.
+
+* The foundations release adds three tables: encryption keys, retry records and sign-in audit records.
+* The notifications release lets a notification preference belong to an account with no organization.

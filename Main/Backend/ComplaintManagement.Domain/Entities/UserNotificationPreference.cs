@@ -4,7 +4,9 @@ public sealed class UserNotificationPreference
 {
     public long Id { get; set; }
 
-    public int OrganizationId { get; set; }
+    /// <summary>Null is the account-level choice, for complaints in organizations the person is not a
+    /// member of.</summary>
+    public int? OrganizationId { get; set; }
 
     public int UserId { get; set; }
 

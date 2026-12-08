@@ -255,13 +255,13 @@ Gate: after each area, the existing tests pass unchanged, the build is clean, an
 
 ### Phase 6: Notifications
 
-- [ ] Deliver updates to registered complainants who are not organization members, by email and in an account-level inbox.
-- [ ] Open complainant notifications on the tracking page, and staff notifications on the complaint page.
-- [ ] Tell the assigned handler about complainant replies. If unassigned, tell the organization's administrators.
-- [ ] Tell registered complainants about public replies. Internal notes never reach them.
-- [ ] Show a plain-language event name, complaint title and reference, with an unread count.
+- [x] Deliver updates to registered complainants who are not organization members, by email and in an account-level inbox.
+- [x] Open complainant notifications on the tracking page, and staff notifications on the complaint page.
+- [x] Tell the assigned handler about complainant replies. If unassigned, tell the organization's administrators.
+- [x] Tell registered complainants about public replies. Internal notes never reach them.
+- [x] Show a plain-language event name, complaint title and reference, with an unread count.
 - [ ] Configure and test email delivery in a safe test inbox.
-- [ ] Add SignalR, with access checks and refetching of permitted data.
+- [x] Add SignalR, with access checks and refetching of permitted data.
 
 **Gate:** tests show each event reaches only the intended people.
 

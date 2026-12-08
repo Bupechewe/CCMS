@@ -24,8 +24,10 @@ public sealed class EmailSettingsHealthCheck(IOptions<EmailOptions> options) : I
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken ct = default)
     {
         var email = options.Value;
-        var present = new[] { email.SmtpHost, email.SmtpUsername, email.SmtpPassword, email.SenderEmail, email.VerificationBaseUrl }
-            .All(value => !string.IsNullOrWhiteSpace(value)) && email.SmtpPort > 0;
+        string[] required = email.Authenticates
+            ? [email.SmtpHost, email.SmtpUsername, email.SmtpPassword, email.SenderEmail, email.VerificationBaseUrl]
+            : [email.SmtpHost, email.SenderEmail, email.VerificationBaseUrl];
+        var present = required.All(value => !string.IsNullOrWhiteSpace(value)) && email.SmtpPort > 0;
         return Task.FromResult(present
             ? HealthCheckResult.Healthy()
             : HealthCheckResult.Unhealthy("E-mail settings are incomplete."));
