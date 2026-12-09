@@ -6,6 +6,7 @@ using ComplaintManagement.Application.Services.Legal;
 using ComplaintManagement.Api.Filters;
 using ComplaintManagement.Application.Validators;
 using ComplaintManagement.Api.Errors;
+using ComplaintManagement.Application.Common;
 using ComplaintManagement.Api.Security;
 using ComplaintManagement.Application.DTOs;
 using ComplaintManagement.Application.Interfaces;
@@ -177,7 +178,7 @@ public sealed class AuthController : ControllerBase
     [ProducesResponseType<MessageOnlyResponse>(200)]
     [HttpPost("auth/resend-verification")]
     [EnableRateLimiting("code-requests")]
-    public async Task<IResult> ResendVerification([FromBody] ResendVerificationRequest request, [FromServices] UserManager<User> userManager, [FromServices] IEmailService emailService, [FromServices] IOptions<EmailOptions> emailOptions, [FromServices] ILogger<Program> logger, CancellationToken ct)
+    public IResult ResendVerification([FromBody] ResendVerificationRequest request, [FromServices] IAccountEmailQueue queue, [FromServices] IOptions<EmailOptions> emailOptions)
     {
         var validation = ResendVerificationRequestValidator.Instance.Check(request);
         if (validation.Count > 0)
@@ -186,18 +187,16 @@ public sealed class AuthController : ControllerBase
         var message = emailOptions.Value.UsesSandboxSmtp
             ? "If an unverified account exists for this email address, a verification link will be sent to the Mailtrap Sandbox inbox."
             : "If an unverified account exists for this email address, a verification link will be sent.";
-        var user = await userManager.FindByEmailAsync(request.Email.Trim());
-        if (user is { IsActive: true, EmailConfirmed: false })
+        // The lookup and the email happen after the answer, which is the same and as quick for any address.
+        var email = request.Email.Trim();
+        queue.Enqueue(CorrelationId.Get(HttpContext), async (services, ct) =>
         {
-            try
-            {
-                await SendVerificationEmailAsync(user, userManager, emailService, emailOptions.Value, ct);
-            }
-            catch (Exception) when (!ct.IsCancellationRequested)
-            {
-                logger.LogWarning("A verification email could not be resent.");
-            }
-        }
+            var users = services.GetRequiredService<UserManager<User>>();
+            var user = await users.FindByEmailAsync(email);
+            if (user is { IsActive: true, EmailConfirmed: false })
+                await SendVerificationEmailAsync(user, users, services.GetRequiredService<IEmailService>(),
+                    services.GetRequiredService<IOptions<EmailOptions>>().Value, ct);
+        });
 
         return Results.Ok(new { message });
     }
@@ -207,13 +206,16 @@ public sealed class AuthController : ControllerBase
     [ProducesResponseType<MessageOnlyResponse>(200)]
     [HttpPost("auth/forgot-password")]
     [EnableRateLimiting("code-requests")]
-    public async Task<IResult> ForgotPassword([FromBody] ForgotPasswordRequest request, [FromServices] IPasswordResetService resets, CancellationToken ct)
+    public IResult ForgotPassword([FromBody] ForgotPasswordRequest request, [FromServices] IAccountEmailQueue queue)
     {
         var validation = ForgotPasswordRequestValidator.Instance.Check(request);
         if (validation.Count > 0)
             return new ApiError(400, errors: validation);
 
-        await resets.RequestAsync(request.Email.Trim(), HttpContext.ToRequestContext(), ct);
+        var email = request.Email.Trim();
+        var origin = Origin();
+        queue.Enqueue(origin.CorrelationId, (services, ct) =>
+            services.GetRequiredService<IPasswordResetService>().RequestAsync(email, origin, ct));
         return Results.Ok(new
         {
             message = "If an eligible account exists for this email address, a six-digit code will be sent to it."
@@ -245,13 +247,15 @@ public sealed class AuthController : ControllerBase
     [ProducesResponseType<MessageOnlyResponse>(200)]
     [HttpPost("auth/recover/start")]
     [EnableRateLimiting("code-requests")]
-    public async Task<IResult> RecoverStart([FromBody] RecoverStartRequest request, [FromServices] IAccountRecoveryService recovery, CancellationToken ct)
+    public IResult RecoverStart([FromBody] RecoverStartRequest request, [FromServices] IAccountEmailQueue queue)
     {
         var validation = RecoverStartRequestValidator.Instance.Check(request);
         if (validation.Count > 0)
             return new ApiError(400, errors: validation);
 
-        await recovery.StartAsync(request, HttpContext.ToRequestContext(), ct);
+        var origin = Origin();
+        queue.Enqueue(origin.CorrelationId, (services, ct) =>
+            services.GetRequiredService<IAccountRecoveryService>().StartAsync(request, origin, ct));
         return Results.Ok(new
         {
             message = "If those details are correct, a six-digit code has been sent to the new email address."
@@ -306,15 +310,10 @@ public sealed class AuthController : ControllerBase
         // Only someone who knows the password learns that an account is suspended.
         if (user is { SuspendedAt: not null })
         {
-            var knowsPassword = await userManager.CheckPasswordAsync(user, request.Password);
+            var refused = await CheckSuspendedPassword(user, request.Password, userManager, guard, audit);
             logger.LogInformation("Account sign-in denied.");
+            if (refused is not null) return refused;
             await Audit(audit, AccountAuditEventTypes.SignInFailed, user.Id);
-            if (!knowsPassword)
-            {
-                await guard.RecordFailureAsync(user, HttpContext.ToRequestContext(), HttpContext.RequestAborted);
-                return InvalidCredentials();
-            }
-
             return new ApiError(403, "account_suspended",
                 "This account has been suspended by the platform administrator. You cannot sign in until it is restored. " +
                 "Contact the platform administrator if you think this is a mistake.");
@@ -440,6 +439,14 @@ public sealed class AuthController : ControllerBase
         return await SessionIssuer.RespondAsync(HttpContext, session);
     }
 
+    // What queued work may keep: nothing that belongs to the request, which will have ended.
+    private RequestContext Origin() => new()
+    {
+        User = new ClaimsPrincipal(),
+        IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+        CorrelationId = CorrelationId.Get(HttpContext)
+    };
+
     // The same answer for an unknown address and a wrong password, so neither reveals the other.
     private static ApiError InvalidCredentials() =>
         new(401, "invalid_credentials", "The email or password is incorrect.");
@@ -453,6 +460,28 @@ public sealed class AuthController : ControllerBase
         return new ApiError(423, "account_locked",
             $"This account is temporarily locked. Try again in {minutes} minute{(minutes == 1 ? "" : "s")}.",
             title: "Account temporarily locked.", body: new { retryAfterSeconds = seconds });
+    }
+
+    // Null when the password is right. The account cannot sign in, so Identity's sign-in check is not used, but it
+    // locks and answers like any other: while it is locked, not even the right password is confirmed.
+    private async Task<ApiError?> CheckSuspendedPassword(User user, string password, UserManager<User> users,
+        ISignInGuard guard, IAccountAudit audit)
+    {
+        var locked = await users.IsLockedOutAsync(user);
+        if (!locked && await users.CheckPasswordAsync(user, password))
+        {
+            await users.ResetAccessFailedCountAsync(user);
+            return null;
+        }
+
+        if (!locked)
+        {
+            await guard.RecordFailureAsync(user, HttpContext.ToRequestContext(), HttpContext.RequestAborted);
+            locked = await users.IsLockedOutAsync(user);
+        }
+
+        await Audit(audit, AccountAuditEventTypes.SignInFailed, user.Id);
+        return locked ? await Locked(users, user) : InvalidCredentials();
     }
 
     // Null when the password is right. Wrong attempts count towards the lockout like any other.

@@ -231,6 +231,37 @@ public sealed class PlatformAdminTests(SqlServerFixture sqlServer) : PlatformTes
     }
 
     [Fact]
+    public async Task ASuspendedAccount_LocksAndAnswersLikeAnyOther()
+    {
+        var (adminId, _) = await CreateAdminAsync();
+        var (activeId, activeEmail) = await CreateAccountAsync();
+        var (suspendedId, suspendedEmail) = await CreateAccountAsync();
+        await ActAsync(adminId, $"accounts/{suspendedId}/suspend", "Reported abuse");
+
+        async Task<(HttpStatusCode, string?)> TryAsync(string email, string password)
+        {
+            using var response = await Client.PostAsJsonAsync("/api/auth/login", new { email, password }, Ct);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+            return (response.StatusCode, body.GetProperty("code").GetString());
+        }
+
+        // Five wrong passwords, then the right one, answered the same way for both accounts.
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            var expected = await TryAsync(activeEmail, "Mistaken1!");
+            Assert.Equal(expected, await TryAsync(suspendedEmail, "Mistaken1!"));
+        }
+
+        var locked = (HttpStatusCode.Locked, (string?)"account_locked");
+        Assert.Equal(locked, await TryAsync(activeEmail, AccountPassword));
+        Assert.Equal(locked, await TryAsync(suspendedEmail, AccountPassword));
+        Assert.Equal(locked, await TryAsync(suspendedEmail, "Mistaken1!"));
+        Assert.True((await UserAsync(suspendedId)).LockoutEnd > DateTimeOffset.UtcNow);
+        Assert.Equal(1, await Db(db => db.AccountAuditEvents.CountAsync(a =>
+            a.EventType == AccountAuditEventTypes.AccountLockedOut && a.UserId == suspendedId, Ct)));
+    }
+
+    [Fact]
     public async Task Unlocking_LiftsTheLock_AndIsRecorded()
     {
         var (adminId, _) = await CreateAdminAsync();

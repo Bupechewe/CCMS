@@ -1,6 +1,18 @@
 # Complaint Lifecycle API
 
-All endpoints require a bearer access token and an active organization membership. Complaint reads and mutations are tenant-scoped. Complaint handlers may only mutate complaints assigned to them; owners and organization administrators have organization-wide access.
+All endpoints require a bearer access token and an active organization membership. Complaint reads and mutations are tenant-scoped. Complaint handlers may only work on complaints assigned to them; owners and organization administrators have organization-wide access. Nobody can use these staff routes on a complaint they submitted themselves; they follow it through their personal complaint routes.
+
+## Assignment
+
+`PATCH /api/organizations/{organizationId}/complaints/{complaintId}/assignment`
+
+```json
+{ "assignedToUserId": 42, "reason": "Billing queue" }
+```
+
+Owners and organization administrators only. The assignee must be an active, email-confirmed complaint handler of the organization; `null` unassigns. `GET .../assignment-history` lists the changes.
+
+When a member is removed from the organization, their open complaints are unassigned in the same transaction, each change is recorded, and the owners and administrators are notified. A reopened complaint whose previous assignee is no longer an active member is also left unassigned.
 
 ## Priority
 
@@ -14,7 +26,7 @@ Request:
 
 Allowed priorities are `Low`, `Normal`, `High`, and `Urgent` (case-insensitive). Owners, organization administrators, and complaint handlers may change priority. Handlers are restricted to complaints assigned to them. Every change is transactionally recorded in priority history.
 
-`GET /api/organizations/{organizationId}/complaints/{complaintId}/priority-history` returns append-only priority changes visible to the caller.
+Organizations may relabel or disable priorities (`/priority-options`); a disabled priority is refused. `GET /api/organizations/{organizationId}/complaints/{complaintId}/priority-history` returns append-only priority changes visible to the caller.
 
 ## Workflow lifecycle semantics
 
@@ -31,6 +43,8 @@ A state's lifecycle stage cannot be changed after any complaint has entered that
 ## Transition, resolution, closure and reopening
 
 `PATCH /api/organizations/{organizationId}/complaints/{complaintId}/status`
+
+The body names the target state with `targetStateId`, or with `status` (the state's code or name). `reason` and `resolutionSummary` are used as shown below.
 
 Normal workflow transition:
 
@@ -62,4 +76,4 @@ Resolution and closure timestamps and actors are stored on the complaint. Reopen
 
 ## Response visibility
 
-Complaint list and detail responses include priority, workflow state, lifecycle stage, resolution metadata, closure metadata, and latest reopening metadata. Complainants only see their own submitted complaints; handlers only see assigned complaints; owners and organization administrators can see all complaints in the organization.
+Complaint list and detail responses include priority, workflow state, lifecycle stage, resolution metadata, closure metadata, and latest reopening metadata. Handlers see only assigned complaints; owners and organization administrators see all complaints in the organization except their own submissions. Complainants use `/api/me/complaints` and the public tracking routes. Workflows are published with `POST /api/organizations/{organizationId}/workflows/publish`.

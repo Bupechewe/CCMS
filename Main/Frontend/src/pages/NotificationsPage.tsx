@@ -13,12 +13,13 @@ import {
 } from '../api/notifications'
 import { Badge, Button, EmptyState, ErrorReference, shortReference, Skeleton, usePageTitle, useToast } from '../components/ui'
 import { DEFAULT_TIME_ZONE } from '../config/timeZone'
+import { parseWorkspaceDate } from '../components/workspaceDate'
 import { useUnreadCount } from '../hooks/useUnreadCount'
 import { useAuth } from '../stores/auth/useAuth'
 import { useActiveOrganization } from '../stores/organizations/useActiveOrganization'
 
 function formatDate(value: string): string {
-  const date = new Date(value)
+  const date = parseWorkspaceDate(value)
   return Number.isNaN(date.getTime())
     ? 'Unavailable'
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: DEFAULT_TIME_ZONE }).format(date)

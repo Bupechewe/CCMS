@@ -8,7 +8,7 @@ All messages are append-only communication records scoped to both `OrganizationI
 
 `POST /api/organizations/{organizationId}/complaints/{complaintId}/messages`
 
-Requires an authenticated, active, email-confirmed organization member with complaint-level visibility. Owners and organization administrators may communicate on organization complaints. Complaint handlers may communicate only on complaints assigned to them. Complainants may view public messages and submit responses only on their own registered complaints.
+Requires an authenticated, active, email-confirmed organization member with complaint-level visibility. Owners and organization administrators may communicate on organization complaints. Complaint handlers may communicate only on complaints assigned to them. The person who submitted a complaint cannot use the staff routes for it.
 
 Request:
 
@@ -24,7 +24,9 @@ Staff message types:
 - `PublicReply`: visible to staff and the complainant.
 - `InternalNote`: visible only to authorized staff; never included in complainant-facing responses.
 
-A registered complainant may submit `ComplainantResponse` for their own complaint. Staff cannot use this type to impersonate a complainant.
+`ComplainantResponse` is set by the server on the complainant-facing route below. Staff cannot use this type to impersonate a complainant.
+
+Both create routes accept `Idempotency-Key` (see [API-CONVENTIONS.md](API-CONVENTIONS.md)).
 
 ## Complainant-facing communication
 

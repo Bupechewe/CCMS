@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "./tokens.css";
-@import "../components/ui/ui.css";
+/* In the components layer so that utilities such as lg:hidden can override the shared component styles.
+   Unlayered rules beat every layer, whatever their order. */
+@import "../components/ui/ui.css" layer(components);
 
 :root {
   font-family: var(--font-sans);

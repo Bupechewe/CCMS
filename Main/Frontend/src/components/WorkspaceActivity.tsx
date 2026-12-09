@@ -7,6 +7,7 @@ import { formatWorkspaceDate } from './workspaceDate'
 const activityLabels: Record<string, string> = {
   ComplaintSubmitted: 'Complaint received',
   AssignmentChanged: 'Assignment changed',
+  ComplaintUnassigned: 'Complaint unassigned',
   StateTransition: 'Workflow status changed',
   Resolved: 'Complaint resolved',
   Closed: 'Complaint closed',

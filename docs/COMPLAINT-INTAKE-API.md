@@ -1,50 +1,50 @@
-# Complaint Intake API (v7)
+# Complaint intake and tracking API
+
+Errors, retries (`Idempotency-Key`), limits and the tracking credential are described in [API-CONVENTIONS.md](API-CONVENTIONS.md).
 
 ## Organization policy
 
-`GET /api/organizations/{organizationId}/complaint-submission-settings`
-
-`PUT /api/organizations/{organizationId}/complaint-submission-settings`
-
-Both endpoints require an authenticated active Owner or OrganizationAdministrator membership. The PUT body is:
+`GET` and `PUT /api/organizations/{organizationId}/complaint-submission-settings`, for Owners and organization administrators.
 
 ```json
 {
   "allowRegisteredSubmissions": true,
-  "allowGuestSubmissions": false
+  "allowGuestSubmissions": false,
+  "allowAnonymousSubmissions": false,
+  "anonymousRetentionDays": 365
 }
 ```
 
-Registered submissions default to enabled to preserve the existing API behavior. Guest submissions default to disabled and must be explicitly enabled by the organization. Policy changes create an organization audit event.
+Registered submissions start enabled; guest and anonymous submissions start disabled. Anonymous retention is 1 to 3650 days. A body that leaves out the anonymous fields keeps their current values. Changes are audited.
 
-## Existing member-only endpoint
+## Public portal
 
-`POST /api/organizations/{organizationId}/complaints` remains authenticated and requires an active organization membership. It now honors `AllowRegisteredSubmissions` and returns a generated public reference alongside its existing response fields.
+Before showing the form: `GET /api/public/organizations/{slug}/submission-options`, `/categories` and `/departments`, and `GET /api/public/organizations/{slug}/legal/{kind}` for the privacy and terms texts.
 
-## Public portal endpoint
+`POST /api/public/organizations/{slug}/complaints`
 
-`POST /api/public/organizations/{slug}/complaints` accepts either a confirmed, active authenticated account or an anonymous guest. The account does not need organization membership for this portal route. The organization must be active.
+| Field | Notes |
+| --- | --- |
+| `submissionMode` | `registered`, `guest` or `anonymous`. If omitted, a signed-in caller is registered and anyone else is a guest. |
+| `subject` | 1 to 200 characters. |
+| `description` | 1 to 5000 characters. |
+| `categoryId`, `departmentId` | Optional. |
+| `guestName`, `guestEmail` | Required for guests, refused in anonymous mode. |
+| `acceptedTerms` | The version key of the terms accepted on the form. |
 
-Registered account request:
+The registered mode needs a signed-in, email-confirmed account; it does not need membership of the organization. A mode the organization does not allow is refused with 403. The response is 201 with an opaque `CMP-` reference, never the database id. Guest and anonymous submissions also receive a private tracking credential, shown this once.
 
-```json
-{
-  "subject": "Service issue",
-  "description": "Description of the issue."
-}
-```
+## Member submission
 
-Guest request (only when guest intake is enabled):
+`POST /api/organizations/{organizationId}/complaints` with `subject`, `description`, `categoryId`, `departmentId`. Any active member, when registered submissions are accepted. The submitter is always taken from the sign-in.
 
-```json
-{
-  "subject": "Service issue",
-  "description": "Description of the issue.",
-  "guestName": "Example Person",
-  "guestEmail": "person@example.com"
-}
-```
+## Tracking
 
-The endpoint returns HTTP 201 and an opaque `CMP-` reference. It does not return the sequential database ID. Public references are not authentication credentials; a future guest-tracking endpoint must require a separate secret or verified challenge.
+| Route | Who |
+| --- | --- |
+| `GET /api/me/complaints` and `/api/me/complaints/{reference}` | The signed-in submitter. |
+| `GET /api/public/complaints/{reference}/guest` | Holder of the credential. |
+| `POST /api/public/complaints/{reference}/guest/revoke` | Holder of the credential. |
+| `GET /api/public/complaints/{reference}/timeline` | Either. |
 
-Public intake is limited to 20 requests per source IP per minute. This initial limit is a baseline abuse control and should be supplemented before production exposure.
+The credential lasts 30 days, or the anonymous retention period if that is shorter. Only its hash is stored. When anonymous content reaches its retention date, the text is cleared, the credential is revoked and the files are removed by the attachment retention job; the record's metadata stays for reporting and audit.

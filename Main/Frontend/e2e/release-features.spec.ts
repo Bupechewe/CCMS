@@ -31,8 +31,7 @@ async function expectAccessible(page: Page) {
   await page.evaluate(() => Promise.all(document.getAnimations()
     .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
     .map((animation) => animation.finished)))
-  // The initials on the existing account menu button differ from its label; that button predates these screens.
-  const scan = new AxeBuilder({ page }).exclude('button[aria-label="Account menu"]')
+  const scan = new AxeBuilder({ page })
   expect((await scan.analyze()).violations).toEqual([])
 }
 

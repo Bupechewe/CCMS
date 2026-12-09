@@ -22,7 +22,7 @@ Attachments are stored as private files outside the API web root. SQL Server sto
 
 Upload uses `multipart/form-data` with exactly one field named `file`. `visibility` may be `Public` or `Internal`; it defaults to `Public`.
 
-Owners and organization administrators can manage attachments on organization complaints. ComplaintHandlers can access only complaints currently assigned to them. Registered complainants can list public attachments and manage only files they uploaded on their own complaints. Complainants cannot create or read internal attachments. Legacy read-only members do not receive upload/delete privileges.
+Owners and organization administrators can manage attachments on organization complaints. ComplaintHandlers can access only complaints currently assigned to them. The person who submitted a complaint cannot use the staff routes for it; they use the complainant-facing routes below. Legacy read-only members do not receive upload/delete privileges. Both upload routes accept `Idempotency-Key` (see [API-CONVENTIONS.md](API-CONVENTIONS.md)).
 
 ## Complainant-facing endpoints
 
@@ -52,4 +52,4 @@ Configuration:
 
 ## Operational security limitations
 
-The current increment does not include malware scanning, content disarm/reconstruction, or automatic image/PDF preview generation. Uploaded files are served only as downloads, but production deployment should integrate malware scanning and encrypted persistent storage before accepting untrusted uploads at scale. The rate limiter is in-process and IP-partitioned; distributed deployments need a distributed limiter or gateway enforcement.
+There is no malware scanning, content disarm and reconstruction, or image and PDF previews. Uploaded files are served only as downloads, but production deployment should integrate malware scanning and encrypted persistent storage before accepting untrusted uploads at scale. The rate limiter is in-process and IP-partitioned; distributed deployments need a distributed limiter or gateway enforcement.

@@ -19,6 +19,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   }, [pending])
 
   function answer(value: boolean) {
+    // Closing before it is removed lets the browser give the focus back to what opened it.
+    dialog.current?.close()
     pending?.resolve(value)
     setPending(null)
   }

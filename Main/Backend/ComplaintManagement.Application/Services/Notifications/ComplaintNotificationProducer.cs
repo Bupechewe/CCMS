@@ -53,6 +53,27 @@ public static class ComplaintNotificationProducer
             ct);
     }
 
+    /// <summary>Tells owners and administrators that a complaint lost its handler and needs another.</summary>
+    public static async Task QueueUnassignedAsync(
+        IApplicationDbContext db,
+        Complaint complaint,
+        IEnumerable<int> administratorIds,
+        long assignmentHistoryId,
+        CancellationToken ct)
+    {
+        foreach (var recipientId in administratorIds.Where(id => id != complaint.SubmittedByUserId))
+        {
+            await NotificationChannelRouter.QueueAsync(
+                db,
+                complaint.OrganizationId,
+                complaint.Id,
+                recipientId,
+                NotificationEvents.Unassigned,
+                $"unassigned:{assignmentHistoryId}:user:{recipientId}",
+                ct);
+        }
+    }
+
     public static Task QueueStatusChangedAsync(
         IApplicationDbContext db,
         Complaint complaint,

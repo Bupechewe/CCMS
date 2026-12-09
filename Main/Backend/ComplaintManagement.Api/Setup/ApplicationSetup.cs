@@ -42,6 +42,10 @@ internal static class ApplicationSetup
         builder.Services.Configure<AttachmentStorageOptions>(builder.Configuration.GetSection("AttachmentStorage"));
         builder.Services.Configure<AnonymousRetentionOptions>(builder.Configuration.GetSection("AnonymousRetention"));
         builder.Services.Configure<ReportingOptions>(builder.Configuration.GetSection("Reporting"));
+        // One instance, both to accept work and to run it.
+        builder.Services.AddSingleton<AccountEmailQueue>();
+        builder.Services.AddSingleton<IAccountEmailQueue>(services => services.GetRequiredService<AccountEmailQueue>());
+        builder.Services.AddHostedService(services => services.GetRequiredService<AccountEmailQueue>());
         builder.Services.AddHostedService<AttachmentRetentionWorker>();
         builder.Services.AddHostedService<AnonymousComplaintRetentionWorker>();
         builder.Services.AddHostedService<NotificationDeliveryWorker>();

@@ -14,6 +14,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -218,6 +220,13 @@ public sealed class ErrorHealthAndProtectionTests(SqlServerFixture sqlServer) : 
         Assert.True(response.Headers.Contains("Permissions-Policy"));
         Assert.Contains("frame-ancestors 'none'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
         Assert.False(response.Headers.Contains("Strict-Transport-Security"));
+
+        // Signed-in answers that hold complaint contents are never kept by a browser or a proxy.
+        using var list = await Client.SendAsync(
+            AuthorizedRequest(HttpMethod.Get, $"/api/organizations/{_organizationAId}/complaints"));
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        Assert.True(list.Headers.CacheControl is { Private: true, NoStore: true });
+        Assert.False(_factory!.Services.GetRequiredService<IOptions<KestrelServerOptions>>().Value.AddServerHeader);
     }
 
     [Fact]

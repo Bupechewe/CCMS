@@ -25,11 +25,12 @@ import ComplaintAttachments from '../components/ComplaintAttachments'
 import ComplaintAssignment from '../components/ComplaintAssignment'
 
 import { DEFAULT_TIME_ZONE } from '../config/timeZone'
+import { parseWorkspaceDate } from '../components/workspaceDate'
 import { ErrorReference } from '../components/ui/ErrorReference'
 
 function formatDate(value: string | null): string {
   if (!value) return 'Not recorded'
-  const date = new Date(value)
+  const date = parseWorkspaceDate(value)
   return Number.isNaN(date.getTime())
     ? 'Unavailable'
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: DEFAULT_TIME_ZONE }).format(date)

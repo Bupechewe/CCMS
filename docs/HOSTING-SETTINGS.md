@@ -104,6 +104,9 @@ If the web application is built with a full `VITE_API_BASE_URL` on another addre
 `connect-src` in the built page; add it to the header too. The API does not serve the web application's files
 today; how they are served is decided together with the provider.
 
+The API also marks every `/api` answer `Cache-Control: private, no-store` and sends no `Server` header. A proxy in front
+of it should not add caching to `/api` or add its own software version to responses.
+
 `Security:HstsMaxAgeDays` (default 30) sets how long browsers insist on HTTPS. It applies in the production
 environment only. Raise it once HTTPS has been stable for a while.
 
@@ -120,8 +123,10 @@ environment only. Raise it once HTTPS has been stable for a while.
 | `NotificationDelivery:MaxAttempts` | Tries before an email is given up (1 to 10) | `5` |
 
 While delivery is off, notification emails are queued. Turning it on sends the whole queue, so check how old it is
-first. Account emails (verification, password reset and recovery codes, invitations) are sent at once and do not use
-this switch.
+first. Account emails do not use this switch. Invitations are sent while the request is handled. Verification,
+password reset and recovery emails are put on a queue in the server's memory and sent just after the response, so that
+the response time does not show which addresses have accounts. A queued email is lost if the server is killed; the
+person asks again.
 See `EMAIL-TESTING.md` for local testing.
 
 ### Live updates (`LiveUpdates`)

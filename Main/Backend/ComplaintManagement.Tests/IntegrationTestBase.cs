@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -185,7 +186,8 @@ public abstract class IntegrationTestBase : IAsyncLifetime
                 });
             });
         });
-        _client = _factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        // No cookie handling. Account emails are queued, so the client waits for them before a test looks.
+        _client = _factory.CreateDefaultClient(new RedirectHandler(), new WaitForAccountEmails(_factory.Services));
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ComplaintDbContext>();
@@ -509,8 +511,22 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         }
     }
 
+    private sealed class WaitForAccountEmails(IServiceProvider services) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var response = await base.SendAsync(request, ct);
+            var queue = services.GetRequiredService<AccountEmailQueue>();
+            while (queue.Pending > 0) await Task.Delay(10, ct);
+            return response;
+        }
+    }
+
     protected sealed class CapturingEmailService : IEmailService
     {
+        /// <summary>While set and unfinished, a send waits on it, like a slow mail server.</summary>
+        public TaskCompletionSource? Gate { get; set; }
+
         public string LastRecipient { get; private set; } = string.Empty;
         public string LastHtmlBody { get; private set; } = string.Empty;
         public int SuccessfulSendCount { get; private set; }
@@ -519,7 +535,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         /// <summary>Every message "sent", in order. No real e-mail leaves a test.</summary>
         public List<(string Recipient, string Subject, string HtmlBody)> Sent { get; } = [];
 
-        public Task SendEmailAsync(
+        public async Task SendEmailAsync(
             string recipient,
             string subject,
             string htmlBody,
@@ -536,7 +552,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
             LastHtmlBody = htmlBody;
             SuccessfulSendCount++;
             Sent.Add((recipient, subject, htmlBody));
-            return Task.CompletedTask;
+            if (Gate is { } gate) await gate.Task.WaitAsync(cancellationToken);
         }
     }
 

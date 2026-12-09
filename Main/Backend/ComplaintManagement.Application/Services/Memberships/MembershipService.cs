@@ -4,6 +4,7 @@ using ComplaintManagement.Application.Configuration;
 using ComplaintManagement.Application.DTOs;
 using ComplaintManagement.Application.Interfaces;
 using ComplaintManagement.Application.Security;
+using ComplaintManagement.Application.Services.Notifications;
 using ComplaintManagement.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -133,9 +134,45 @@ public sealed class MembershipService(IApplicationDbContext db) : IMembershipSer
             TargetUserId = target.UserId, TargetEmail = target.User.Email,
             EventType = "MembershipDeactivated", OccurredAt = now
         });
-        await db.SaveChangesAsync(ct);
+        await UnassignOpenComplaintsAsync(organizationId, target.UserId, actorUserId, now, ct);
         await transaction.CommitAsync(ct);
         return ServiceResults.NoContent();
+    }
+
+    // Nobody outside the organization may be left holding its work. Saves the removal too, because the
+    // notifications are addressed to whoever is an administrator afterwards.
+    private async Task UnassignOpenComplaintsAsync(
+        int organizationId, int removedUserId, int actorUserId, DateTime now, CancellationToken ct)
+    {
+        var complaints = await db.Complaints.OpenAndAssignedTo(removedUserId)
+            .Where(c => c.OrganizationId == organizationId)
+            .ToListAsync(ct);
+        var unassigned = new List<(Complaint Complaint, ComplaintAssignmentHistory History)>();
+        foreach (var complaint in complaints)
+        {
+            complaint.AssignedToUserId = null;
+            complaint.UpdatedAt = now;
+            var history = new ComplaintAssignmentHistory
+            {
+                OrganizationId = organizationId, ComplaintId = complaint.Id, PreviousAssigneeUserId = removedUserId,
+                AssignedByUserId = actorUserId, Reason = "The assignee was removed from the organization.", OccurredAt = now
+            };
+            db.ComplaintAssignmentHistory.Add(history);
+            db.OrganizationAuditEvents.Add(new OrganizationAuditEvent
+            {
+                OrganizationId = organizationId, ActorUserId = actorUserId, TargetUserId = removedUserId,
+                TargetComplaintId = complaint.Id, EventType = NotificationEvents.Unassigned, OccurredAt = now
+            });
+            unassigned.Add((complaint, history));
+        }
+
+        await db.SaveChangesAsync(ct);
+        if (unassigned.Count == 0) return;
+
+        var administrators = await ComplaintNotificationProducer.AdministratorIdsAsync(db, organizationId, ct);
+        foreach (var (complaint, history) in unassigned)
+            await ComplaintNotificationProducer.QueueUnassignedAsync(db, complaint, administrators, history.Id, ct);
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task<ServiceResult> PostOrganizationsMembersReactivate(RequestContext ctx, int organizationId, int membershipId, CancellationToken ct)

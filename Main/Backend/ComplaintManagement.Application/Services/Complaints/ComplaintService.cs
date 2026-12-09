@@ -416,18 +416,21 @@ public sealed class ComplaintService(IApplicationDbContext db, IIdempotencyServi
         });
     }
 
-    // A reopened complaint must not sit with someone whose account is being deleted.
+    // A reopened complaint must not sit with someone who has left the organization or is deleting their account.
     private async Task UnassignLeavingAssigneeAsync(Complaint complaint, int actorUserId, DateTime now, CancellationToken ct)
     {
-        if (complaint.AssignedToUserId is not int assigneeId ||
-            !await db.Users.AnyAsync(u => u.Id == assigneeId && u.DeletionRequestedAt != null, ct))
+        if (complaint.AssignedToUserId is not int assigneeId) return;
+        var deleting = await db.Users.AnyAsync(u => u.Id == assigneeId && u.DeletionRequestedAt != null, ct);
+        if (!deleting && await db.OrganizationMemberships.AnyAsync(m =>
+                m.OrganizationId == complaint.OrganizationId && m.UserId == assigneeId && m.IsActive, ct))
             return;
 
         complaint.AssignedToUserId = null;
         db.ComplaintAssignmentHistory.Add(new ComplaintAssignmentHistory
         {
             OrganizationId = complaint.OrganizationId, ComplaintId = complaint.Id, PreviousAssigneeUserId = assigneeId,
-            AssignedByUserId = actorUserId, Reason = "The assignee's account is being deleted.", OccurredAt = now
+            AssignedByUserId = actorUserId, Reason = deleting ? "The assignee's account is being deleted." : "The assignee is no longer a member.",
+            OccurredAt = now
         });
     }
 

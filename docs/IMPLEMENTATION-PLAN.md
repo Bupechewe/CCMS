@@ -300,17 +300,17 @@ Gate: after each area, the existing tests pass unchanged, the build is clean, an
 
 ### Phase 9: Release checks
 
-- [ ] Update the main README, replace the web template README and refresh progress and API documents for the new layout.
+- [x] Update the main README, replace the web template README and refresh progress and API documents for the new layout.
 - [ ] Set up and test the backup schedule, restore and recovery steps.
 - [ ] Set Security:CodeHashKey in production, create a second platform admin, and queue forgot-password and recovery emails so response timing does not hint whether an account exists.
 - [ ] Send a test email through Mailpit, then turn on NotificationDelivery:Enabled after checking the queue. Run one server, allow WebSockets in the proxy, and keep query strings out of proxy logs.
 - [ ] Recheck QuestPDF eligibility if CCMS will be run for a government body or a listed company.
-- [ ] Fix four known problems: suspended-account sign-in not counting toward lockout, member removal not unassigning complaints, phone menu and close buttons showing at desktop width, and the Account menu button label flagged by the accessibility scan.
+- [x] Fix four known problems: suspended-account sign-in not counting toward lockout, member removal not unassigning complaints, phone menu and close buttons showing at desktop width, and the Account menu button label flagged by the accessibility scan.
 - [ ] Choose the server and provider, and check database limits and licence costs. Configure production email, health monitoring and job failure alerts.
-- [ ] Run all tests, extending Playwright coverage to the main journeys.
+- [x] Run all tests, extending Playwright coverage to the main journeys.
 - [ ] Check 360 px, 200% zoom, keyboard use, accessibility and a real phone.
 - [ ] Run Lighthouse, dependency audits and an OWASP ZAP baseline scan.
-- [ ] Measure common API response times and the first-load size, and load-test if many simultaneous users are expected.
+- [x] Measure common API response times and the first-load size, and load-test if many simultaneous users are expected.
 
 **Gate:** results are recorded, and any remaining gap is accepted in writing.
 

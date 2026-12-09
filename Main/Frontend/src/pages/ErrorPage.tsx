@@ -10,6 +10,8 @@ interface Props {
   title?: string
   message?: string
   reference?: string
+  /** Set on a page of its own. Inside the application frame there is already a main landmark. */
+  standalone?: boolean
 }
 
 export default function ErrorPage({
@@ -17,6 +19,7 @@ export default function ErrorPage({
   title,
   message,
   reference,
+  standalone = false,
 }: Props) {
     const content = {
     'not-found': {
@@ -49,9 +52,10 @@ export default function ErrorPage({
   const Icon = content.icon
   usePageTitle(title ?? content.defaultTitle)
   const reloadable = kind === 'general-error' || kind === 'server-error'
+  const Page = standalone ? 'main' : 'div'
 
   return (
-    <main className="flex min-h-[60vh] items-center justify-center px-4 py-12">
+    <Page className="flex min-h-[60vh] items-center justify-center px-4 py-12">
       <section className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-red-700">
           <Icon size={28} aria-hidden="true" />
@@ -66,6 +70,6 @@ export default function ErrorPage({
           {reloadable && <button type="button" className="workspace-secondary" onClick={() => window.location.reload()}>Reload page</button>}
         </div>
       </section>
-    </main>
+    </Page>
   )
 }
