@@ -15,6 +15,49 @@ namespace ComplaintManagement.Tests;
 public sealed class NotificationRecipientTests(SqlServerFixture sqlServer) : NotificationTestBase(sqlServer)
 {
     [Fact]
+    public async Task RemovingAMember_UnassignsTheirOpenComplaints_AuditsIt_AndTellsAdministrators()
+    {
+        var complainant = await CreateOutsiderAsync();
+        var handler = await CreateMemberAsync("ComplaintHandler", _organizationAId);
+        var administrator = await CreateMemberAsync("OrganizationAdministrator", _organizationAId);
+        await CreateMemberAsync("ComplaintHandler", _organizationAId);
+        await ArrangeComplaintAsync(complainant, handler.UserId);
+        var resolvedId = await Db(async db =>
+        {
+            var resolved = new Complaint
+            {
+                OrganizationId = _organizationAId, Subject = "Already resolved", Description = "Done",
+                SubmittedAt = DateTime.UtcNow.AddDays(-2), ResolvedAt = DateTime.UtcNow.AddDays(-1),
+                AssignedToUserId = handler.UserId
+            };
+            db.Complaints.Add(resolved);
+            await db.SaveChangesAsync(Ct);
+            return resolved.Id;
+        });
+
+        await ReadAsync(_userId, HttpMethod.Delete,
+            $"/api/organizations/{_organizationAId}/members/{handler.MembershipId}", expected: HttpStatusCode.NoContent);
+
+        var assignees = await Db(db => db.Complaints.Where(c => c.Id == _complaintAId || c.Id == resolvedId)
+            .ToDictionaryAsync(c => c.Id, c => c.AssignedToUserId, Ct));
+        Assert.Null(assignees[_complaintAId]);
+        Assert.Equal(handler.UserId, assignees[resolvedId]);
+
+        var audit = await Db(db => db.OrganizationAuditEvents.SingleAsync(
+            a => a.EventType == NotificationEvents.Unassigned, Ct));
+        Assert.Equal((_complaintAId, handler.UserId, _userId),
+            (audit.TargetComplaintId, audit.TargetUserId, audit.ActorUserId));
+        var history = await Db(db => db.ComplaintAssignmentHistory.SingleAsync(h => h.ComplaintId == _complaintAId, Ct));
+        Assert.Equal((handler.UserId, null), (history.PreviousAssigneeUserId, history.AssignedToUserId));
+
+        // The owner and the administrator, not the other handler, the removed member or the complainant.
+        await AssertToldOnly(NotificationEvents.Unassigned, _userId, administrator.UserId);
+        Assert.Equal(4, await NotificationCountAsync());
+        await DeliverAsync();
+        Assert.Equal(2, _emailService.Sent.Count);
+    }
+
+    [Fact]
     public async Task PublicReply_TellsOnlyTheRegisteredNonMemberComplainant()
     {
         var complainant = await CreateOutsiderAsync();

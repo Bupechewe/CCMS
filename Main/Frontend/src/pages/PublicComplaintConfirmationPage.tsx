@@ -4,6 +4,7 @@ import { ReferenceCode } from '../components/ui/ReferenceCode'
 import { Link, useParams } from 'react-router'
 import { readSubmission } from '../api/submission-receipt'
 import { LegalLinks } from '../components/LegalLinks'
+import { formatWorkspaceDate } from '../components/workspaceDate'
 
 export default function PublicComplaintConfirmationPage() {
   usePageTitle('Complaint received')
@@ -33,14 +34,14 @@ export default function PublicComplaintConfirmationPage() {
 
         <dl className="mt-6 grid gap-4 rounded-xl bg-slate-50 p-5 text-left sm:grid-cols-2">
           <div><dt className="text-xs font-semibold uppercase text-slate-500">Public reference</dt><dd className="mt-1 break-all font-semibold text-slate-900"><ReferenceCode reference={result.reference} full /></dd></div>
-          <div><dt className="text-xs font-semibold uppercase text-slate-500">Submitted</dt><dd className="mt-1 text-sm text-slate-800">{new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(result.submittedAt))}</dd></div>
+          <div><dt className="text-xs font-semibold uppercase text-slate-500">Submitted</dt><dd className="mt-1 text-sm text-slate-800">{formatWorkspaceDate(result.submittedAt, true)}</dd></div>
           <div><dt className="text-xs font-semibold uppercase text-slate-500">Organization</dt><dd className="mt-1 text-sm text-slate-800">{result.organization}</dd></div>
           <div><dt className="text-xs font-semibold uppercase text-slate-500">Current status</dt><dd className="mt-1 text-sm text-slate-800">Submitted</dd></div>
         </dl>
 
         {guestToken && (
           <div role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-left text-sm text-amber-900">
-            <div className="flex items-start gap-3"><KeyRound size={18} className="mt-0.5 shrink-0" aria-hidden="true" /><div><p className="font-semibold">{receipt.mode === 'anonymous' ? 'Anonymous tracking credential' : 'Guest tracking credential'}</p><p className="mt-1 break-all">{guestToken}</p><p className="mt-2 text-xs">This secret is required for tracking and expires at {result.guestAccessExpiresAt ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(result.guestAccessExpiresAt)) : 'the recorded expiry time'}. The public reference alone does not grant access.</p></div></div>
+            <div className="flex items-start gap-3"><KeyRound size={18} className="mt-0.5 shrink-0" aria-hidden="true" /><div><p className="font-semibold">{receipt.mode === 'anonymous' ? 'Anonymous tracking credential' : 'Guest tracking credential'}</p><p className="mt-1 break-all">{guestToken}</p><p className="mt-2 text-xs">This secret is required for tracking and expires at {result.guestAccessExpiresAt ? formatWorkspaceDate(result.guestAccessExpiresAt, true) : 'the recorded expiry time'}. The public reference alone does not grant access.</p></div></div>
           </div>
         )}
 

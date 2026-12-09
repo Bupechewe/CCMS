@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { refusalMessage } from '../../api/api-error'
 import { Button } from './Button'
 import { ErrorReference } from './ErrorReference'
@@ -23,9 +23,11 @@ export function ReasonDialog({ title, message, confirmLabel, destructive = false
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<{ message: string; error: unknown }>()
 
-  useEffect(() => {
+  // Closed before it is removed, so that the browser gives the focus back to what opened it.
+  useLayoutEffect(() => {
     const element = dialog.current
     if (element && !element.open) element.showModal()
+    return () => element?.close()
   }, [])
 
   async function submit() {

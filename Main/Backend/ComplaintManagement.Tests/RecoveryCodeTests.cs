@@ -182,6 +182,44 @@ public sealed class RecoveryCodeTests(SqlServerFixture sqlServer) : IntegrationT
         return body.GetProperty("codes").EnumerateArray().Select(c => c.GetString()!).ToArray();
     }
 
+    [Theory]
+    [InlineData("/api/auth/forgot-password")]
+    [InlineData("/api/auth/recover/start")]
+    [InlineData("/api/auth/resend-verification")]
+    public async Task RequestsThatEmail_AnswerWithoutWaitingForTheMailServer_ForKnownAndUnknownAddressesAlike(string path)
+    {
+        var (userId, email) = await CreateAccountAsync();
+        var codes = await CreateCodesAsync(userId);
+        if (path.EndsWith("resend-verification", StringComparison.Ordinal))
+            await WithDbAsync(db => db.Users.Where(u => u.Id == userId)
+                .ExecuteUpdateAsync(set => set.SetProperty(u => u.EmailConfirmed, false)));
+        var newEmail = $"moved-{Guid.NewGuid():N}@example.invalid";
+        object Body(string address) => new { email = address, backupCode = codes[0], newEmail };
+
+        // A mail server that never answers. A request that sent during itself could not finish.
+        _emailService.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var client = Factory.CreateClient();
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try
+        {
+            using var known = await client.PostAsJsonAsync(path, Body(email), limit.Token);
+            using var unknown = await client.PostAsJsonAsync(path, Body($"nobody-{Guid.NewGuid():N}@example.invalid"), limit.Token);
+
+            Assert.Equal(HttpStatusCode.OK, known.StatusCode);
+            Assert.Equal(known.StatusCode, unknown.StatusCode);
+            Assert.Equal(await known.Content.ReadAsStringAsync(limit.Token), await unknown.Content.ReadAsStringAsync(limit.Token));
+
+            // The known address really was emailed, behind the answer.
+            while (_emailService.SuccessfulSendCount == 0) await Task.Delay(20, limit.Token);
+        }
+        finally
+        {
+            _emailService.Gate.TrySetResult();
+        }
+
+        Assert.Equal(1, _emailService.SuccessfulSendCount);
+    }
+
     private Task<HttpResponseMessage> Start(string email, string backupCode, string newEmail) =>
         Client.PostAsJsonAsync("/api/auth/recover/start", new { email, backupCode, newEmail });
 

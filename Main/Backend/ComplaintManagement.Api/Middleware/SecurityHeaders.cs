@@ -28,6 +28,9 @@ internal static class SecurityHeaders
             headers["Referrer-Policy"] = "no-referrer";
             headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
             headers.ContentSecurityPolicy = PolicyFor(http.Request.Path);
+            // Answers can hold complaint contents and personal details, so nothing may keep a copy.
+            if (http.Request.Path.StartsWithSegments("/api") && headers.CacheControl.Count == 0)
+                headers.CacheControl = "private, no-store";
             return Task.CompletedTask;
         });
         return next(http);

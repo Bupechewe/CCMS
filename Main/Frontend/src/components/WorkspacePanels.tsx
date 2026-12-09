@@ -56,7 +56,7 @@ export function MetricCards({ metrics }: {
           <dt>{label}</dt>
           <dd className="workspace-metric-value">
             {value == null ? <span className="workspace-meta">Unavailable</span>
-              : to ? <Link to={to} aria-label={`View ${value} ${label.toLowerCase()}`}>{value.toLocaleString()}<ArrowRight size={16} aria-hidden="true" /></Link>
+              : to ? <Link to={to} aria-label={`View ${value.toLocaleString()} ${label.toLowerCase()}`}>{value.toLocaleString()}<ArrowRight size={16} aria-hidden="true" /></Link>
                 : value.toLocaleString()}
           </dd>
           <dd className="workspace-meta">{detail}</dd>

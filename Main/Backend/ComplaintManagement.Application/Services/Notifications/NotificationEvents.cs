@@ -5,6 +5,7 @@ public static class NotificationEvents
 {
     public const string Submitted = "ComplaintSubmitted";
     public const string Assigned = "ComplaintAssigned";
+    public const string Unassigned = "ComplaintUnassigned";
     public const string StatusChanged = "ComplaintStatusChanged";
     public const string PublicReply = "ComplaintPublicReply";
     public const string ComplainantReplied = "ComplainantReplied";
@@ -13,7 +14,7 @@ public static class NotificationEvents
 
     public static bool IsSupported(string eventType) => eventType is
         Submitted or Assigned or StatusChanged or PublicReply or ComplainantReplied or
-        ResponseOverdue or ResolutionOverdue;
+        ResponseOverdue or ResolutionOverdue or Unassigned;
 
     /// <summary>
     /// Everything else is staff information. A complainant is only ever told about these, so a new
@@ -25,6 +26,7 @@ public static class NotificationEvents
     {
         Submitted => "New complaint submitted",
         Assigned => "A complaint was assigned to you",
+        Unassigned => "A complaint needs a new handler",
         StatusChanged => audience == ComplaintAudience.Complainant
             ? "The status of your complaint changed" : "Complaint status changed",
         PublicReply => "New reply from the organization",

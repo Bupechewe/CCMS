@@ -129,7 +129,7 @@ export function ChecklistSettingsPanel() {
                   {doneCount(list)} of {list.steps.length} done{list.dismissed ? ', hidden' : ', shown on your home page'}
                 </span>
               </p>
-              <Button variant="secondary" disabled={busy} aria-label={`Show ${list.title} again from the start`}
+              <Button variant="secondary" disabled={busy} aria-label={`Show again: ${list.title}, from the start`}
                 onClick={() => void change(async () => {
                   await replayChecklist(list.role)
                   toast.success('The checklist is back on your home page.')

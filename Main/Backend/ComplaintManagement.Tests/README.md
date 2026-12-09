@@ -1,6 +1,6 @@
 # Complaint Management API integration tests
 
-These tests exercise tenant isolation against a real SQL Server 2022 container.
+These tests run the API against a real SQL Server: a SQL Server 2022 container, or the server named in `CCMS_TEST_SQLSERVER`.
 
 ## Run
 

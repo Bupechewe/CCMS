@@ -272,9 +272,7 @@ public sealed class AccountDeletionService(
         }
     }
 
-    private IQueryable<Complaint> OpenAssigned(int userId) => db.Complaints.Where(c =>
-        c.AssignedToUserId == userId &&
-        (c.CurrentState == null ? c.ResolvedAt == null && c.ClosedAt == null : c.CurrentState.LifecycleStage == "Active"));
+    private IQueryable<Complaint> OpenAssigned(int userId) => db.Complaints.OpenAndAssignedTo(userId);
 
     private async Task<List<DeletionBlocker>> BlockersAsync(int userId, bool lastAdmin, CancellationToken ct)
     {

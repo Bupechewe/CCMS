@@ -74,7 +74,7 @@ describe('first-use checklist', () => {
     stub = stubApi((request) => request.method === 'get' ? { data: [handlerList(true)] } : { status: 204 })
     renderSignedIn(<ChecklistSettingsPanel />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Show Getting started as a handler again from the start' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Show again: Getting started as a handler, from the start' }))
 
     await waitFor(() => expect(stub!.calls.map((call) => call.url)).toContain('/me/checklist/handler/replay'))
   })

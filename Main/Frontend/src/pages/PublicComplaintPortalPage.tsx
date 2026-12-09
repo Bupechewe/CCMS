@@ -125,7 +125,8 @@ function PublicComplaintForm({ slug }: { slug: string }) {
   }
 
   if (!options) {
-    return <main className="mx-auto max-w-3xl px-4 py-10"><p role="status">Loading complaint portal...</p></main>
+    // The same frame as the loaded page, so that nothing jumps when the form arrives.
+    return <main className="min-h-screen bg-slate-50 px-4 py-10 sm:px-6"><div className="mx-auto max-w-3xl"><p role="status">Loading complaint portal...</p></div></main>
   }
 
   const canSubmit = Boolean(mode) && (!isRegistered || isAuthenticated)

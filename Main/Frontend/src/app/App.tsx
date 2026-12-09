@@ -85,6 +85,10 @@ function AppShell() {
       return
     }
     menuWasOpen.current = true
+    // A wider window shows the navigation permanently, and the page behind must not stay unusable.
+    const wide = window.matchMedia?.('(min-width: 64rem)')
+    const closeWhenWide = () => { if (wide?.matches) setMobileMenuOpen(false) }
+    wide?.addEventListener('change', closeWhenWide)
     const focusFrame = requestAnimationFrame(() => closeMenuButton.current?.focus())
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setMobileMenuOpen(false)
@@ -93,6 +97,7 @@ function AppShell() {
     return () => {
       cancelAnimationFrame(focusFrame)
       document.removeEventListener('keydown', closeOnEscape)
+      wide?.removeEventListener('change', closeWhenWide)
     }
   }, [mobileMenuOpen])
 
@@ -183,7 +188,7 @@ function AppShell() {
 
   return (
     <div className="workspace-shell min-h-screen text-slate-900">
-      <a className="workspace-skip" href="#main-content">Skip to main content</a>
+      <a className="workspace-skip" href="#main-content" inert={mobileMenuOpen}>Skip to main content</a>
       <button
         type="button"
         tabIndex={mobileMenuOpen ? 0 : -1}
@@ -268,7 +273,8 @@ function AppShell() {
         </nav>
       </aside>
 
-      <div className="min-h-screen lg:pl-64">
+      {/* While the phone menu is open, nothing behind it can be reached. */}
+      <div className="min-h-screen lg:pl-64" inert={mobileMenuOpen}>
         <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-2 border-b border-line bg-white px-3 sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -307,7 +313,8 @@ function AppShell() {
             )}
             <NotificationBell />
             <Menu
-              label="Account menu"
+              // The name begins with the initials shown on the button, so voice control can say what is seen.
+              label={initials ? `${initials}, account menu` : 'Account menu'}
               trigger={<><span className="flex h-7 w-7 items-center justify-center rounded-full bg-tint text-xs font-bold text-primary" aria-hidden="true">{initials || <UserRound size={14} />}</span><ChevronDown size={16} aria-hidden="true" /></>}
               heading={<><strong className="block text-sm text-ink">{user?.fullName}</strong><span className="text-xs text-muted">{workspaceRoleLabel[role]}</span></>}
               actions={[
@@ -318,7 +325,8 @@ function AppShell() {
           </div>
         </header>
 
-        <main id="main-content" tabIndex={-1} className="px-4 py-6 sm:px-7 lg:py-8">
+        {/* Tall enough to keep the footer off the first screen, so it does not jump while a page loads. */}
+        <main id="main-content" tabIndex={-1} className="min-h-[calc(100vh-4rem)] px-4 py-6 sm:px-7 lg:py-8">
           <ErrorBoundary key={pathname} fallback={(reference) => <ErrorPage kind="general-error" reference={reference} />}>
           {onSettingsPage && <div className="workspace mb-5"><TabLinks tabs={settingsTabs} current={pathname} label="Settings sections" /></div>}
           <Suspense fallback={<div className="py-6"><Skeleton label="Loading page..." rows={5} /></div>}>
@@ -418,8 +426,8 @@ function App() {
             <Route path="/create-organization" element={<CreateOrganizationEntryPage />} />
             <Route path="/submit-complaint" element={<ComplaintPortalEntryPage />} />
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/session-expired" element={<Suspense fallback={null}><ErrorPage kind="session-expired" /></Suspense>} />
-            <Route path="/server-error" element={<Suspense fallback={null}><ErrorPage kind="server-error" /></Suspense>} />
+            <Route path="/session-expired" element={<Suspense fallback={null}><ErrorPage kind="session-expired" standalone /></Suspense>} />
+            <Route path="/server-error" element={<Suspense fallback={null}><ErrorPage kind="server-error" standalone /></Suspense>} />
             <Route path="/track" element={<Suspense fallback={<p role="status">Loading…</p>}><TrackComplaintPage /></Suspense>} />
             <Route path="/register" element={<RegistrationPage />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />

@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "vite preview",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:real": "playwright test --config=playwright.real.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

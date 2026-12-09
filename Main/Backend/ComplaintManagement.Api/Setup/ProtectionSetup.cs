@@ -9,6 +9,8 @@ internal static class ProtectionSetup
 {
     internal static void AddCcmsProtection(this WebApplicationBuilder builder)
     {
+        // Responses do not say which server software answered.
+        builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
         AddProxyHeaders(builder.Services);
 
         builder.Services.AddOptions<Microsoft.AspNetCore.HttpsPolicy.HstsOptions>().Configure<IConfiguration>(
