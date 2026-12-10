@@ -94,7 +94,7 @@ test('platform administrator screens', async ({ page }) => {
   const admin = await readyAdministrator()
   await signIn(page, admin.email)
   await expect(page.getByText('CCMS platform administration')).toBeVisible()
-  await scan(page, ['/admin/accounts', `/admin/accounts/${admin.userId}`, '/admin/organizations',
+  await scan(page, ['/admin/overview', '/admin/accounts', `/admin/accounts/${admin.userId}`, '/admin/organizations',
     `/admin/organizations/${sample.organizationId}`, '/admin/admins', '/admin/audit', '/admin/health', '/admin/account'])
 })
 
@@ -261,6 +261,41 @@ test('keyboard: the administrator area', async ({ page }) => {
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(suspend).toBeFocused()
+})
+
+test('keyboard: the administrator drawer at 360 px opens, traps focus, closes with Escape and gives focus back', async ({ page }) => {
+  const admin = await readyAdministrator()
+  await page.setViewportSize(widths[0])
+  await signIn(page, admin.email)
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+  await settled(page)
+  const panel = page.locator('#admin-navigation')
+  const open = page.getByRole('button', { name: 'Open navigation' })
+  await expect(panel).toBeHidden()
+  await open.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Close menu' })).toBeFocused()
+  const found = await problems(page, '360px admin drawer open')
+  for (let i = 0; i < 14; i++) {
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => document.activeElement?.closest('#admin-navigation') !== null)).toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  await expect(open).toBeFocused()
+  expect(found).toEqual([])
+})
+
+test('the administrator area opens on the overview, and the desktop panel replaces the phone buttons', async ({ page }) => {
+  const admin = await readyAdministrator()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await signIn(page, admin.email)
+  await expect(page).toHaveURL(/\/admin\/overview$/)
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Open navigation' })).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Close menu' })).toBeHidden()
+  await page.getByRole('navigation', { name: 'Administration sections' }).getByRole('link', { name: 'Accounts' }).click()
+  await expect(page).toHaveURL(/\/admin\/accounts$/)
 })
 
 test('reduced motion removes the animations', async ({ page }) => {

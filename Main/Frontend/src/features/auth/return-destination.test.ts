@@ -18,7 +18,7 @@ describe('returnDestination', () => {
   })
 
   it('returns a platform administrator to the page they were on', () => {
-    for (const route of ['/admin/accounts', '/admin/accounts/42', '/admin/organizations/7', '/admin/audit?userId=3'])
+    for (const route of ['/admin/overview', '/admin/accounts', '/admin/accounts/42', '/admin/organizations/7', '/admin/audit?userId=3'])
       expect(returnDestination(route)).toBe(route)
   })
 

@@ -35,4 +35,8 @@ public sealed record AdminJob(string Name, bool Enabled, DateTime? LastRunAt, bo
 
 public sealed record AdminHealth(IReadOnlyList<AdminHealthCheck> Checks, AdminEmailHealth Email, IReadOnlyList<AdminJob> Jobs);
 
+/// <summary>Counts for the administration overview. Nothing here comes from a complaint.</summary>
+public sealed record AdminOverview(int TotalAccounts, int ActiveAccounts, int SuspendedAccounts,
+    int TotalOrganizations, int SuspendedOrganizations, int PlatformAdministrators);
+
 public sealed record AdminAdded(int Id, bool CodeSent);

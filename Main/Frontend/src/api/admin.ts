@@ -60,6 +60,15 @@ export interface AdminHealth {
   jobs: Array<{ name: string; enabled: boolean; lastRunAt: string | null; lastRunSucceeded: boolean | null }>
 }
 
+export interface AdminOverview {
+  totalAccounts: number
+  activeAccounts: number
+  suspendedAccounts: number
+  totalOrganizations: number
+  suspendedOrganizations: number
+  platformAdministrators: number
+}
+
 const get = async <T>(url: string, params?: object) => (await apiClient.get<T>(url, { params })).data
 
 export const getAccounts = (search: string, page: number) =>
@@ -70,7 +79,8 @@ export const getOrganizationsPage = (search: string, page: number) =>
 export const getOrganization = (id: number) => get<AdminOrganizationDetail>(`/admin/organizations/${id}`)
 export const getRestorePreview = (id: number) => get<RestorePreview>(`/admin/organizations/${id}/restore-preview`)
 export const getPlatformAdmins = () => get<AdminAccount[]>('/admin/admins')
-export const getAuditTrail = (filter: { userId?: number; organizationId?: number; page: number }) =>
+export const getOverview = () => get<AdminOverview>('/admin/overview')
+export const getAuditTrail = (filter: { userId?: number; organizationId?: number; page: number; pageSize?: number }) =>
   get<AdminPage<AdminAuditEntry>>('/admin/audit', filter)
 export const getPlatformHealth = () => get<AdminHealth>('/admin/health')
 

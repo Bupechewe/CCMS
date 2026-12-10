@@ -20,6 +20,7 @@ public interface IPlatformQueryService
     Task<ServiceResult> RestorePreviewAsync(int organizationId, DateTime? anonymousDueBy, DateTime? attachmentsDeletedBefore, CancellationToken ct);
     Task<ServiceResult> AdminsAsync(CancellationToken ct);
     Task<ServiceResult> AuditAsync(int? userId, int? organizationId, int page, int pageSize, CancellationToken ct);
+    Task<ServiceResult> OverviewAsync(CancellationToken ct);
     Task<AdminEmailHealth> EmailHealthAsync(bool deliveryEnabled, CancellationToken ct);
 }
 
@@ -129,6 +130,27 @@ public sealed class PlatformQueryService(IApplicationDbContext db, TimeProvider 
             a.OrganizationId, a.OrganizationId is { } id ? organizations.GetValueOrDefault(id) : null,
             a.Reason, a.Details, a.IpAddress)).ToList();
         return ServiceResults.Ok(new AdminPage<AdminAuditEntry>(items, page, pageSize, total));
+    }
+
+    public async Task<ServiceResult> OverviewAsync(CancellationToken ct)
+    {
+        // Counts computed in the database from the account and organization tables only. Deleted (anonymized)
+        // accounts are left out. No complaint table is read.
+        var accounts = await db.Users.AsNoTracking().Where(u => u.AnonymizedAt == null)
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Total = g.Count(),
+                Active = g.Count(u => u.IsActive && u.SuspendedAt == null),
+                Suspended = g.Count(u => u.SuspendedAt != null)
+            }).SingleOrDefaultAsync(ct);
+        var organizations = await db.Organizations.AsNoTracking()
+            .GroupBy(_ => 1)
+            .Select(g => new { Total = g.Count(), Suspended = g.Count(o => o.SuspendedAt != null) })
+            .SingleOrDefaultAsync(ct);
+        var administrators = await PlatformRoles.AdminUserIds(db).Distinct().CountAsync(ct);
+        return ServiceResults.Ok(new AdminOverview(accounts?.Total ?? 0, accounts?.Active ?? 0, accounts?.Suspended ?? 0,
+            organizations?.Total ?? 0, organizations?.Suspended ?? 0, administrators));
     }
 
     public async Task<AdminEmailHealth> EmailHealthAsync(bool deliveryEnabled, CancellationToken ct)

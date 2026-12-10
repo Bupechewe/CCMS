@@ -77,7 +77,7 @@ public sealed class PlatformAdminTests(SqlServerFixture sqlServer) : PlatformTes
     public async Task OrganizationOwners_AndVisitors_CannotReachAnyAdministrationEndpoint()
     {
         var endpoints = ApiEndpoints().Where(e => e.Path.StartsWith("/api/admin/", StringComparison.Ordinal)).ToList();
-        Assert.Equal(16, endpoints.Count);
+        Assert.Equal(17, endpoints.Count);
         foreach (var (method, path, _) in endpoints)
         {
             using var owner = AuthorizedRequest(method, path);
@@ -136,7 +136,7 @@ public sealed class PlatformAdminTests(SqlServerFixture sqlServer) : PlatformTes
             "accounts", "accounts?search=SENTINEL", $"accounts/{complainant}", $"accounts/{_userId}",
             "organizations", "organizations?search=SENTINEL", $"organizations/{_organizationAId}",
             $"organizations/{_organizationAId}/restore-preview", "admins", "audit?pageSize=100",
-            $"audit?organizationId={_organizationAId}", "health"
+            $"audit?organizationId={_organizationAId}", "health", "overview"
         };
         foreach (var path in paths)
         {

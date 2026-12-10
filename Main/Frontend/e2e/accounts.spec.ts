@@ -72,6 +72,9 @@ test('a platform administrator suspends an account with a reason and never asks 
     const path = new URL(request.url()).pathname
     requested.push(path)
     if (path === '/api/auth/login') return route.fulfill({ json: session(admin) })
+    if (path === '/api/admin/overview') return route.fulfill({ json: { totalAccounts: 1, activeAccounts: 1, suspendedAccounts: 0, totalOrganizations: 0, suspendedOrganizations: 0, platformAdministrators: 1 } })
+    if (path === '/api/admin/health') return route.fulfill({ json: { checks: [{ name: 'database', status: 'Healthy' }], email: { deliveryEnabled: true, pending: 0, failed: 0, oldestPendingAt: null }, jobs: [] } })
+    if (path === '/api/admin/audit') return route.fulfill({ json: { items: [], page: 1, pageSize: 10, total: 0 } })
     if (path === '/api/admin/accounts') return route.fulfill({ json: { items: [account()], page: 1, pageSize: 20, total: 1 } })
     if (path === '/api/admin/accounts/8') return route.fulfill({ json: { account: account(), organizations: [{ id: 2, name: 'Campus Services', role: 'ComplaintHandler' }] } })
     if (path === '/api/admin/accounts/8/suspend') {
@@ -84,6 +87,8 @@ test('a platform administrator suspends an account with a reason and never asks 
 
   await page.goto('/login')
   await signIn(page, admin.email)
+  await expect(page).toHaveURL(/\/admin\/overview$/)
+  await page.getByRole('navigation', { name: 'Administration sections' }).getByRole('link', { name: 'Accounts' }).click()
   await expect(page).toHaveURL(/\/admin\/accounts$/)
   await page.getByRole('link', { name: 'Thandiwe Phiri' }).click()
   // Half past ten at night in UTC is already the next day in Lusaka.

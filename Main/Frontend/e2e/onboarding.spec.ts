@@ -71,7 +71,7 @@ test('a first-time owner creates a workspace, publishes a custom workflow, and i
   await page.getByLabel('Email address').fill('owner@example.invalid')
   await page.getByLabel('Password', { exact: true }).fill('test-password')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await page.getByRole('link', { name: 'Create an organization' }).click()
+  await page.getByRole('link', { name: 'Create an organization' }).first().click()
   await page.getByLabel('Organization name').fill('Service Desk')
   await expect(page.getByLabel('Public portal address')).toHaveValue('service-desk')
   await page.getByRole('button', { name: 'Create organization' }).click()
