@@ -12,7 +12,7 @@ export function stubDialogs() {
   HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open') }
 }
 
-export function renderSignedIn(page: ReactNode, account: Partial<NonNullable<AuthState['user']>> = {}) {
+export function renderSignedIn(page: ReactNode, account: Partial<NonNullable<AuthState['user']>> = {}, route = '/') {
   const auth: AuthState = {
     user: { id: 5, fullName: 'Chanda Mwale', email: 'chanda@example.invalid', ...account },
     isAuthenticated: true, signIn: vi.fn(), signOut: vi.fn(), updateUser: vi.fn(),
@@ -20,7 +20,7 @@ export function renderSignedIn(page: ReactNode, account: Partial<NonNullable<Aut
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ConfirmProvider><ToastProvider>
-        <AuthContext.Provider value={auth}><MemoryRouter>{page}</MemoryRouter></AuthContext.Provider>
+        <AuthContext.Provider value={auth}><MemoryRouter initialEntries={[route]}>{page}</MemoryRouter></AuthContext.Provider>
       </ToastProvider></ConfirmProvider>
     </QueryClientProvider>,
   )

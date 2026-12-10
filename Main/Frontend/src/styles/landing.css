@@ -1,0 +1,12 @@
+/* Entrance motion for the public landing page: a fade with a short upward move, lightly staggered. */
+@keyframes landing-rise {
+  from { opacity: 0; transform: translateY(0.75rem); }
+  to { opacity: 1; transform: none; }
+}
+.landing-rise { animation: landing-rise 480ms var(--ease-ui) both; animation-delay: calc(var(--rise, 0) * 80ms); }
+@media (prefers-reduced-motion: reduce) {
+  .landing-rise { animation: none; }
+}
+
+.landing-hero-glow { background: linear-gradient(180deg, var(--color-tint) 0%, #ffffff 100%); }
+.landing-step-line { position: absolute; left: 0.6875rem; top: 1.5rem; bottom: -1rem; width: 2px; background: var(--color-tint-border); }

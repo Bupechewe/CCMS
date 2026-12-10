@@ -27,6 +27,12 @@ public sealed class PlatformAdminController(
 {
     private int ActorId => AccountSession.GetUser(HttpContext).Id;
 
+    /// <summary>Counts of accounts, organizations and platform administrators.</summary>
+    /// <remarks>Access: Platform administrator. Counts only; no complaint data is read or returned.</remarks>
+    [ProducesResponseType<AdminOverview>(200)]
+    [HttpGet("overview")]
+    public Task<IResult> Overview(CancellationToken ct) => this.RunAsync(_ => queries.OverviewAsync(ct));
+
     /// <summary>Search accounts by name or email.</summary>
     /// <remarks>Access: Platform administrator.</remarks>
     [ProducesResponseType<AdminPage<AdminAccount>>(200)]

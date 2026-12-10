@@ -102,7 +102,8 @@ A copy of this plan is kept in the project at docs/IMPLEMENTATION-PLAN.md. Both 
 | 6. Notifications | Done, one check open | Recipient rules for every event, account inbox, queued email, unread counts and SignalR live updates with server-side checks. 293 backend, 40 frontend and 22 Playwright tests pass. Still open: send a test email through Mailpit, then turn on NotificationDelivery:Enabled after checking the queue. Decisions: named guests get no email; retention is set in Phase 8; hosting notes (one server, WebSockets, no query strings in proxy logs) go into the Phase 9 checks. |
 | 7. Accounts and platform management | Done | Rotating refresh sessions, six-digit reset codes, new password and lockout rules, rate limits, first platform admin, backup-code recovery, a platform admin area with suspension of accounts and organizations, and a content wall that keeps platform accounts out of complaint data. 381 backend, 54 frontend and 26 Playwright tests pass. Open for later phases: account deletion must keep the last platform admin (Phase 8); queue account emails and set Security:CodeHashKey (Phase 9); audit retention (Phase 8). |
 | 8. Release features | Done | Privacy and terms pages with organization wording and versions, recorded terms acceptance, account deletion with a 30-day cancel window and anonymization, five-year account audit retention, per-role checklists, and permission-checked, audited CSV, Excel and PDF exports. 435 backend, 66 frontend and 30 Playwright tests pass. QuestPDF 2026.9.2 is used under its Community licence on the owner's statement of eligibility. |
-| 9 | Not started |  |
+| 9. Release checks | Done, gate open | Four known fixes, queued account emails (no timing leak), new README and API documents, backup and restore scripts rehearsed on a throwaway database, 19 real-stack browser tests, accessibility scans for every role at 360 px and zoom, Lighthouse 100 in all four categories, 0 npm and NuGet vulnerabilities, API 95th percentile 6 to 132 ms with 10,000 complaints, and a 50-user load test with no failures. 440 backend, 70 frontend, 32 stand-in browser and 19 real-stack tests pass. Results are in docs/RELEASE-RESULTS.md and the owner's list is docs/RELEASE-CHECKLIST.md. The gate stays open until the owner accepts the remaining gaps in writing. Follow-ups chosen: unassign complaints on role change or suspension, real-stack tests in CI, and package updates after release. |
+| 10. Admin panel and landing page | Done | Side panel with a phone drawer for platform administration, a new overview page as the default administration page (counts only), and a fuller public landing page. No migration. 443 backend (one Mailpit test skipped), 84 frontend, 39 stand-in browser and 21 real-stack tests pass. |
 
 ## Work plan
 
@@ -301,18 +302,27 @@ Gate: after each area, the existing tests pass unchanged, the build is clean, an
 ### Phase 9: Release checks
 
 - [x] Update the main README, replace the web template README and refresh progress and API documents for the new layout.
-- [ ] Set up and test the backup schedule, restore and recovery steps.
-- [ ] Set Security:CodeHashKey in production, create a second platform admin, and queue forgot-password and recovery emails so response timing does not hint whether an account exists.
+- [ ] Set up and test the backup schedule, restore and recovery steps. Scripts and restore rehearsal done; scheduling, off-machine copies and encryption remain with the owner.
+- [ ] Set Security:CodeHashKey in production, create a second platform admin, and queue forgot-password and recovery emails so response timing does not hint whether an account exists. Emails are queued (done); the production key and second admin remain with the owner.
 - [ ] Send a test email through Mailpit, then turn on NotificationDelivery:Enabled after checking the queue. Run one server, allow WebSockets in the proxy, and keep query strings out of proxy logs.
 - [ ] Recheck QuestPDF eligibility if CCMS will be run for a government body or a listed company.
 - [x] Fix four known problems: suspended-account sign-in not counting toward lockout, member removal not unassigning complaints, phone menu and close buttons showing at desktop width, and the Account menu button label flagged by the accessibility scan.
 - [ ] Choose the server and provider, and check database limits and licence costs. Configure production email, health monitoring and job failure alerts.
 - [x] Run all tests, extending Playwright coverage to the main journeys.
-- [ ] Check 360 px, 200% zoom, keyboard use, accessibility and a real phone.
-- [ ] Run Lighthouse, dependency audits and an OWASP ZAP baseline scan.
+- [ ] Check 360 px, 200% zoom, keyboard use, accessibility and a real phone. Automated scans, zoom and keyboard checks done; a real phone and screen reader remain.
+- [ ] Run Lighthouse, dependency audits and an OWASP ZAP baseline scan. Lighthouse and audits done; ZAP not run (not installed).
 - [x] Measure common API response times and the first-load size, and load-test if many simultaneous users are expected.
 
 **Gate:** results are recorded, and any remaining gap is accepted in writing.
+
+### Phase 10: Admin panel, overview and landing page
+
+- [x] Replace the administration header tabs with a side panel: fixed on desktop, a drawer on phones that holds keyboard focus while open.
+- [x] Add the overview page and `GET /api/admin/overview`, which returns account, organization and administrator counts and reads no complaint data.
+- [x] Rework the landing page: hero with a product preview, how it works, who it is for, features, privacy and trust, and a closing action.
+- [x] Add tests for each, including accessibility scans at desktop and 360 px.
+
+**Gate:** the build is clean and all tests pass.
 
 ## Done checks and risks
 
